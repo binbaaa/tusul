@@ -23,3 +23,7 @@ python spyfit.py
 - `results/spy_predictions.csv` — тухайн өдөр бүрийн бодит чиглэл, загвар бүрийн өсөх магадлал (0–1).
 
 Сургалтыг дахин ажиллуулахад гурван CSV үр дүн төслийн үндсэн хавтсанд үүснэ. Анхны туршилтын үр дүнг `results/` хавтсаас харж болно.
+
+## Зах зээлийн dashboard
+
+[Талбар dashboard-ыг нээх](https://talbar-market-spy.cozysole2051.chatgpt.site) · [Dashboard-ын эх код, ажиллуулах заавар](dashboard/README.md)
