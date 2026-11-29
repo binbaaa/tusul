@@ -1,0 +1,11 @@
+0,1,2,3,4,5
+Logistic Regression,C=0.01,C=0.3,26.902631392028013,26.795744754715873,C=0.3
+LDA,shrinkage=auto,shrinkage=0.4,26.888469029755225,26.81429506363112,shrinkage=0.4
+GaussianNB,var_smoothing=1e-07,var_smoothing=0.01,25.778398745018272,25.795859307009493,var_smoothing=1e-07
+Linear SVM,C=0.001,C=0.1,26.920753843148308,26.77672302927727,C=0.1
+KNN,k=31,k=101,26.073125737091118,25.837199595866945,k=101
+Random Forest,"depth=3, leaf=60","depth=6, leaf=25",26.21896812256943,26.630049742691142,"depth=3, leaf=60"
+Extra Trees,"depth=4, leaf=60","depth=7, leaf=25",27.523031735419153,27.40888445111649,"depth=7, leaf=25"
+HistGradientBoosting,"leaves=4, depth=2","leaves=7, depth=3",26.461822799396117,26.459273696030593,"leaves=7, depth=3"
+XGBoost,"depth=2, child=30","depth=3, child=15",26.244940227600942,26.160383836898575,"depth=3, child=15"
+LightGBM,"leaves=4, depth=2","leaves=7, depth=3",26.440802827376697,26.533775199422667,"leaves=4, depth=2"
