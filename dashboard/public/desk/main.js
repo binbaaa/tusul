@@ -74,7 +74,7 @@ function openSearch(){
 }
 function settings(){
  const k=chatState();
- modal("AI холболт",`<div class="provider"><span class="bot-avatar">${icon("cpu")}</span><div><b>NVIDIA NIM</b><small>Meta Llama 3.3 70B Instruct</small></div></div><p>Асуулт, самбарын ханш болон SPY-ийн тооцоог NVIDIA-д илгээж Монгол хэлээр тайлбар авна.</p>
+ modal("AI холболт",`<div class="provider"><span class="bot-avatar">${icon("cpu")}</span><div><b>NVIDIA NIM</b><small>Nemotron 3.5 Lightning</small></div></div><p>Асуулт, самбарын ханш болон SPY-ийн тооцоог NVIDIA-д илгээж Монгол хэлээр тайлбар авна.</p>
  <form id="key-form"><label for="nim-key">NVIDIA API түлхүүр</label><input type="password" id="nim-key" placeholder="nvapi-…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000" required>
  <small class="field-note">${k.personal?"Энэ табад түлхүүр оруулсан.":k.server?"Серверийн түлхүүр тохируулсан.":"Түлхүүрийг зөвхөн энэ таб нээлттэй хугацаанд санана."}</small><div class="modal-actions"><a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noreferrer">Түлхүүр авах ${icon("external",13)}</a><button class="primary" type="submit">Түлхүүр ашиглах</button></div></form>
  ${k.personal?'<button class="text-btn" data-do="forget-key">Табын түлхүүрийг арилгах</button>':""}`);

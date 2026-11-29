@@ -80,8 +80,9 @@ export async function handleAPI(request, keyFromServer="", fetcher=fetch) {
   const messages=[{role:"system",content:SYSTEM},{role:"user",content:"Дэлгэцийн өгөгдөл: "+JSON.stringify(context)+"\nСүүлийн яриа: "+JSON.stringify(dialogue)+"\nАсуулт: "+question}];
   try{
     const upstream=await fetcher("https://integrate.api.nvidia.com/v1/chat/completions",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/json",Accept:"application/json"},
-      body:JSON.stringify({model:"meta/llama-3.3-70b-instruct",messages,temperature:0.25,max_tokens:650,stream:false}),signal:AbortSignal.timeout(35000)});
+      body:JSON.stringify({model:"nvidia/nemotron-3.5-lightning-30b-a3b",chat_template_kwargs:{enable_thinking:false},messages,temperature:0.25,max_tokens:650,stream:false}),signal:AbortSignal.timeout(35000)});
     if(upstream.status===401||upstream.status===403)return response({error:"NVIDIA түлхүүрийг хүлээж авсангүй. AI тохиргоонд түлхүүрээ шалгана уу."},401);
+    if(upstream.status===410 || upstream.status===404)return response({error:"NVIDIA энэ загварыг одоогоор санал болгохгүй байна."},503);
     if(upstream.status===429)return response({error:"NVIDIA-ийн хүсэлтийн хязгаарт хүрлээ. Түр хүлээгээд дахин оролдоно уу."},429);
     if(!upstream.ok)return response({error:"NVIDIA түр хариулахгүй байна. Дахин оролдоно уу."},502);
     const json=await upstream.json(), answer=json?.choices?.[0]?.message?.content;
