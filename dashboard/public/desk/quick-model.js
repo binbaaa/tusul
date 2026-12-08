@@ -43,18 +43,14 @@ export function fit(samples, epochs = 250, rate = 0.5, l2 = 1e-3) {
   return w;
 }
 
-// Bars are [unixSeconds, close]. Bucket them on a step grid; a gap over 45 minutes starts a new segment.
-// Inside a segment, minutes without trades carry the last price forward (a "хэвээр" step).
-const etClock = new Intl.DateTimeFormat("en-US", {timeZone: "America/New_York", hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
-export function isRegular(sec) {
-  const [h, m] = etClock.format(new Date(sec * 1000)).split(":").map(Number), min = h * 60 + m;
-  return min >= 570 && min < 960;
-}
-export function grid(bars, step, regularOnly = false) {
+
+// Bars are [unixSeconds, close].
+// Minute steps: bucket on a clock grid; a gap over 45 minutes (night, weekend) starts a new segment and
+// minutes without trades carry the last price forward (a "хэвээр" step).
+export function grid(bars, step) {
   const segments = [];
   let seg = null, lastBucket = null;
   for (const [t, c] of bars) {
-    if (regularOnly && !isRegular(t)) continue;
     const b = Math.floor(t / step);
     if (seg && b === lastBucket) { seg.x[seg.x.length - 1] = c; continue; }
     if (!seg || (b - lastBucket - 1) * step > 2700) { seg = {t: [], x: []}; segments.push(seg); }
@@ -63,6 +59,17 @@ export function grid(bars, step, regularOnly = false) {
   }
   return segments.filter(s => s.x.length > 1);
 }
+// Hourly and daily steps: every trading bar is one step, so nights and weekends do not break the chain.
+// `t` is when the bar's close is known (hour bar +1h, day bar = 16:00 New York).
+export function sequence(bars, closeAfter) {
+  return bars.length > 1 ? [{t: bars.map(b => b[0] + closeAfter), x: bars.map(b => b[1])}] : [];
+}
+export const RES = {60: "1m", 300: "5m", 900: "5m", 1800: "5m", 3600: "1h", 86400: "1d"};
+export function seriesFor(bars, step) {
+  if (step === 3600) return sequence(bars, 3600);
+  if (step === 86400) return sequence(bars, 23400);
+  return grid(bars, step);
+}
 // Typical size of one step's move, for scoring before a live run has its own history.
 export function stepSigma(segments) {
   const r = [];
@@ -70,7 +77,8 @@ export function stepSigma(segments) {
   r.sort((a, b) => a - b);
   return r.length ? r[Math.floor(r.length / 2)] * 1.4826 : 1e-4;
 }
-// Samples whose outcome is known by `until` (seconds). Flat steps carry no direction and are skipped.
+// Samples whose outcome was known by `until` (seconds), so a past start time never sees its own future.
+// Flat steps carry no direction and are skipped.
 export function samples(segments, until = Infinity, max = 6000) {
   const out = [];
   for (const s of segments) for (let i = 1; i + 1 < s.x.length; i++) {
@@ -79,37 +87,27 @@ export function samples(segments, until = Infinity, max = 6000) {
   }
   return out.slice(-max);
 }
-
-// Replay a chosen period: fit only on what was known before `from`, then predict each step, check it
-// against the next price, and learn from it — exactly what the live mode does, but on past data.
-export function replay(bars, {from, to, step, regularOnly}) {
-  const segments = grid(bars, step, regularOnly);
-  const train = samples(segments, from);
-  const w = fit(train);
-  const steps = [];
-  for (const s of segments) for (let i = 1; i + 1 < s.x.length; i++) {
-    if (s.t[i] < from || s.t[i + 1] > to) continue;
-    const f = featuresAt(s.x, i), p = prob(w, f), move = s.x[i + 1] - s.x[i];
-    const y = move > 0 ? 1 : move < 0 ? 0 : null;
-    steps.push({t: s.t[i], price: s.x[i], next: s.x[i + 1], end: s.t[i + 1], p, y, hit: y === null ? null : (p >= 0.5) === (y === 1)});
-    if (y !== null) learn(w, f, y);
-  }
-  return {steps, trained: train.length, summary: summarize(steps)};
+// One forecast step at point i of a segment, checked against the next price, then learned from.
+export function playStep(w, s, i) {
+  const f = featuresAt(s.x, i), p = prob(w, f), move = s.x[i + 1] - s.x[i];
+  const y = move > 0 ? 1 : move < 0 ? 0 : null;
+  if (y !== null) learn(w, f, y);
+  return {t: s.t[i] * 1000, end: s.t[i + 1] * 1000, price: s.x[i], next: s.x[i + 1], p, y, hit: y === null ? null : (p >= 0.5) === (y === 1)};
 }
 export function summarize(steps) {
-  const done = steps.filter(s => s.y !== null && s.y !== undefined);
-  const ups = done.filter(s => s.y === 1).length, downs = done.length - ups;
-  const hits = done.filter(s => s.hit).length;
-  const flats = steps.filter(s => s.y === null).length;
-  const first = steps[0], lastStep = steps.at(-1);
-  const prices = steps.flatMap(s => s.next === undefined ? [s.price] : [s.price, s.next]);
+  let ups = 0, downs = 0, flats = 0, hits = 0, high = -Infinity, low = Infinity;
+  for (const s of steps) {
+    if (s.y === 1) ups++; else if (s.y === 0) downs++; else if (s.y === null) flats++;
+    if (s.hit) hits++;
+    for (const v of [s.price, s.next]) if (Number.isFinite(v)) { if (v > high) high = v; if (v < low) low = v; }
+  }
+  const judged = ups + downs, first = steps[0], last = steps.at(-1);
   return {
-    count: steps.length, ups, downs, flats, hits, judged: done.length,
-    accuracy: done.length ? hits / done.length : null,
-    // Reference: always guessing the more common direction of this very period (known only afterwards).
-    baseline: done.length ? Math.max(ups, downs) / done.length : null,
-    start: first?.price ?? null, end: lastStep ? (lastStep.next ?? lastStep.price) : null,
-    high: prices.length ? Math.max(...prices) : null, low: prices.length ? Math.min(...prices) : null,
-    avgUp: steps.length ? steps.reduce((s, x) => s + x.p, 0) / steps.length : null
+    count: steps.length, ups, downs, flats, hits, judged,
+    accuracy: judged ? hits / judged : null,
+    // Reference: always guessing the more common direction of this very stretch (known only afterwards).
+    baseline: judged ? Math.max(ups, downs) / judged : null,
+    start: first?.price ?? null, end: last ? (last.next ?? last.price) : null,
+    high: steps.length ? high : null, low: steps.length ? low : null
   };
 }

@@ -27,11 +27,6 @@ dialog{width:min(480px,calc(100vw - 28px));max-height:86dvh;overflow:auto;backgr
 .q-controls select,.q-controls input{background:#10171f;border:1px solid var(--line);color:var(--fg);border-radius:7px;padding:8px 10px;font-size:13px;color-scheme:dark}
 .q-controls select:disabled{opacity:.55}
 .q-go,.q-stop{min-width:150px}.q-stop{color:#ffd0d5;border-color:#5a3a42}
-.q-presets{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:11px;font-size:12px;color:var(--muted)}
-.q-presets button{border:1px solid var(--line);border-radius:6px;padding:4px 10px;font-size:12px;color:#c9d5e2}
-.q-presets button:hover{background:#25313e;color:var(--fg)}
-.q-check{display:inline-flex;align-items:center;gap:6px;margin-left:auto;color:#c9d5e2;cursor:pointer}
-.q-check input{accent-color:var(--green)}
 .quick .field-note{font-size:12px;color:var(--muted);line-height:1.55;margin-top:10px}
 #q-out{margin-top:16px;border-top:1px solid var(--line2);padding-top:14px}
 .q-empty{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:14px;padding:14px 4px}.q-empty>svg{color:var(--mint)}
@@ -70,4 +65,12 @@ dialog{width:min(480px,calc(100vw - 28px));max-height:86dvh;overflow:auto;backgr
 .q-table td{padding-top:7px;padding-bottom:7px}
 .q-ok{color:var(--green)}.q-bad{color:var(--red)}.q-none{text-align:center!important;color:var(--muted)}
 .q-more{text-align:right}
-@media(max-width:720px){.q-body{padding:12px 13px 14px}.q-head{padding:12px 13px}.q-live{grid-template-columns:1fr}.q-timers{text-align:left}.q-timers span{justify-content:flex-start}.q-hero b{font-size:32px}.q-check{margin-left:0}.q-controls label{min-width:0;flex:1 1 140px}.q-go,.q-stop{flex:1 1 100%}}
+@media(max-width:720px){.q-body{padding:12px 13px 14px}.q-head{padding:12px 13px}.q-live{grid-template-columns:1fr}.q-timers{text-align:left}.q-timers span{justify-content:flex-start}.q-hero b{font-size:32px}.q-controls label{min-width:0;flex:1 1 140px}.q-go,.q-stop{flex:1 1 100%}}
+.q-when{display:flex;flex-direction:column;gap:5px}
+.q-when-label{font-size:12px;font-weight:650;color:#c2cedc}
+.q-fields{display:flex;flex-wrap:wrap;gap:6px}
+.q-controls label.q-num{min-width:0;gap:3px;font-size:11px;font-weight:600;color:var(--muted)}
+.q-num input{width:var(--w);text-align:center;font-variant-numeric:tabular-nums;padding:8px 6px}
+.q-num input:disabled{opacity:.55}
+#q-ny{font-size:11px;color:var(--dim)}
+.q-hero .q-ok,.q-hero .q-bad{font-size:12px;display:inline}

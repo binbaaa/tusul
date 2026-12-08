@@ -59,7 +59,7 @@ export async function handleAPI(request, keyFromServer="", fetcher=fetch) {
   if(route==="/api/ai-status" && request.method==="GET") return response({configured:!!keyFromServer});
   if(route==="/api/quick/bars" && request.method==="GET"){
     const res=url.searchParams.get("res");
-    if(!["1m","5m"].includes(res)) return response({error:"Алхмын нарийвчлал буруу."},400);
+    if(!["1m","5m","1h","1d"].includes(res)) return response({error:"Алхмын нарийвчлал буруу."},400);
     try{return response(await intradayBars(res,fetcher))}catch{return response({error:"Минутын ханш авч чадсангүй."},502)}
   }
   if(route==="/api/quick/price" && request.method==="GET"){
