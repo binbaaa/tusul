@@ -1,6 +1,7 @@
 import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime} from "./view.js";
 import {frame,watchList,marketTable,body} from "./board.js";
 import {bindChart} from "./chart.js";
+import {quickClick,quickChange,tickClock} from "./horizon.js";
 import {openChat,closeChat,ask,paintChat,setKey,readStatus,chatState} from "./chat.js";
 const root=document.querySelector("#desk");
 const $=s=>document.querySelector(s);
@@ -33,6 +34,7 @@ function render(){
  $("#content").innerHTML=body(state);
  const row=state.rows.find(r=>r.id===state.selected);
  bindChart($("#chartbox"),row,state.range,state.style,state.page==="analysis");
+ tickClock();
  // The optional extension reads only this dedicated SPY forecast after a user gesture.
  let bridge=$("#talbar-forecast");
  if(!bridge){bridge=document.createElement("script");bridge.type="application/json";bridge.id="talbar-forecast";document.body.append(bridge)}
@@ -114,12 +116,15 @@ async function start(){
    catch{root.innerHTML='<p class="boot">Ханшийг уншиж чадсангүй. <button onclick="location.reload()">Дахин ачаалах</button></p>';return}
  }
  readUrl();root.innerHTML=frame();render();headerClock();
+ if(location.hash==="#quick")setTimeout(()=>$("#quick")?.scrollIntoView({block:"start"}),50);
  $("#desk-dialog").addEventListener("close",()=>previousFocus?.focus?.({preventScroll:true}));
  $("#desk-dialog").addEventListener("click",e=>{if(e.target===e.currentTarget){const b=e.currentTarget.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeModal()}});
  root.addEventListener("click",e=>{
    const el=e.target.closest("a,button");if(!el||el.disabled)return;
    const p=el.dataset;
    if(p.detail){closeModal();navigate("analysis",p.detail);return}
+   if(p.jump){if(e.ctrlKey||e.metaKey)return;e.preventDefault();navigate("analysis","SPY");document.getElementById(p.jump)?.scrollIntoView({behavior:"smooth",block:"start"});return}
+   if(p.q){quickClick(el);return}
    if(p.page){if(e.ctrlKey||e.metaKey)return;e.preventDefault();navigate(p.page,p.page==="overview"?"SPY":state.selected);return}
    if(p.chart){state.selected=p.chart;history.replaceState({},"","/?symbol="+p.chart);render();return}
    if(p.filter){state.filter=p.filter;$("#market-table").outerHTML=marketTable(state);return}
@@ -139,7 +144,7 @@ async function start(){
    if(action==="close-chat")closeChat();
    if(action==="forget-key"){setKey("");paintChat();closeModal();toast("Табын түлхүүрийг арилгалаа.")}
  });
- root.addEventListener("change",e=>{if(e.target.id==="market-sort"){state.sort=e.target.value;$("#market-table").outerHTML=marketTable(state)}});
+ root.addEventListener("change",e=>{if(e.target.closest("#quick")){quickChange(e.target);return}if(e.target.id==="market-sort"){state.sort=e.target.value;$("#market-table").outerHTML=marketTable(state)}});
  root.addEventListener("submit",e=>{
    if(e.target.id==="chat-form"){e.preventDefault();ask($("#chat-q").value,state)}
    if(e.target.id==="key-form"){e.preventDefault();const value=$("#nim-key").value.trim();if(!value)return;setKey(value);$("#nim-key").value="";closeModal();paintChat();toast("Түлхүүрийг энэ табад тохирууллаа.")}

@@ -1,6 +1,7 @@
 import {collect} from "./feeds.mjs";
 import {assets} from "./universe.mjs";
 import {forecast} from "./inference.mjs";
+import {intradayBars,livePrice} from "./quick.mjs";
 import archive from "../public/desk/snapshot.json" with {type:"json"};
 
 const ttl=180000;
@@ -56,6 +57,14 @@ export async function handleAPI(request, keyFromServer="", fetcher=fetch) {
   const url=new URL(request.url), route=url.pathname;
   if(route==="/api/market" && request.method==="GET") return response(await market());
   if(route==="/api/ai-status" && request.method==="GET") return response({configured:!!keyFromServer});
+  if(route==="/api/quick/bars" && request.method==="GET"){
+    const res=url.searchParams.get("res");
+    if(!["1m","5m"].includes(res)) return response({error:"Алхмын нарийвчлал буруу."},400);
+    try{return response(await intradayBars(res,fetcher))}catch{return response({error:"Минутын ханш авч чадсангүй."},502)}
+  }
+  if(route==="/api/quick/price" && request.method==="GET"){
+    try{return response(await livePrice(fetcher))}catch{return response({error:"SPY-ийн шууд ханш авч чадсангүй."},502)}
+  }
   if(route!=="/api/chat") return response({error:"Хаяг олдсонгүй."},404);
   if(request.method!=="POST") return response({error:"POST хүсэлт хэрэглэнэ."},405);
   const origin=request.headers.get("origin");
