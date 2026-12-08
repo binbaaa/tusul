@@ -2,7 +2,7 @@
 // Одоо: on the live SPY price, forecast the next step, check it when the step ends, repeat until stopped.
 // Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices.
 import {icon,esc,num} from "./view.js";
-import {featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,RES,playStep,summarize} from "./quick-model.js";
+import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,RES,playStep,summarize} from "./quick-model.js";
 
 const STEPS=[5,10,30,60,300,900,1800,3600,86400];
 const LIVE_OK=s=>s<=3600, PAST_OK=s=>s>=60;
@@ -110,14 +110,14 @@ function liveControls(){
  const r=q.runs.live,on=r?.running;
  return `<div class="q-controls">${stepSelect(LIVE_OK,on)}
  ${on?`<button class="button q-stop" data-q="stop">${icon("pause",16)} Зогсоох</button>`:`<button class="primary q-go" data-q="live-start">${icon("bolt",16)} ${r?"Дахин эхлүүлэх":"Эхлүүлэх"}</button>`}</div>
- <p class="field-note">Эхний үнийг авснаас яг ${spanAs(q.liveStep,"gen")} дараа дараагийн ${spanAs(q.liveStep,"dat")} өсөх магадлал гарна. Түүнээс хойш ${span(q.liveStep)} тутамд өмнөх таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.</p>`;
+ <p class="field-note"><b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.</p>`;
 }
 function liveOut(){
  const r=q.runs.live;
  if(!r)return `<div class="q-empty">${icon("bolt",28)}<p>Алхмаа сонгоод <b>Эхлүүлэх</b> дарна. Таамаг SPY-ийн шууд ханш дээр ажиллана.</p></div>`;
  const state=r.state?`<span class="q-state ${r.state}"><i></i>${MARKET[r.state]}</span>`:"";
  const trade=r.trade?`<span class="q-trade">Сүүлийн арилжаа ${stamp(r.trade,{sec:true})} УБ</span>`:"";
- const timers=r.running?`<span>${icon("clock",14)} Дараагийн тооцоо <b id="q-next">—</b></span><span>Ажилласан <b id="q-ran">—</b></span>`:"";
+ const timers=r.running?`<span>${icon("clock",14)} Үр дүн гарах хүртэл <b id="q-next">—</b></span><span>Ажилласан <b id="q-ran">—</b></span>`:"";
  const warn=r.state==="closed"?`<p class="q-warn">${icon("info",14)} Зах зээл хаалттай тул үнэ хөдлөхгүй, ихэнх алхам «хэвээр» гарна. Үндсэн арилжаа УБ-ын цагаар 22:30–05:00 (зун 21:30–04:00).</p>`:
   r.state&&r.state!=="regular"?`<p class="q-warn">${icon("info",14)} ${MARKET[r.state]}: арилжаа цөөн тул богино алхамд үнэ өөрчлөгдөхгүй байх нь элбэг.</p>`:"";
  const cur=r.pending;
@@ -129,7 +129,7 @@ function tickClock(){
  const r=q.runs.live;if(!r?.running||!r.t0)return;
  const next=document.getElementById("q-next"),ran=document.getElementById("q-ran");
  const now=Date.now(),due=r.t0+(r.k+1)*r.step*1000;
- if(next)next.textContent=Math.max(0,Math.ceil((due-now)/1000))+" сек";
+ if(next){const s=Math.max(0,Math.ceil((due-now)/1000));next.textContent=s<60?s+" сек":Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
  if(ran){const sec=Math.floor((now-r.t0)/1000);ran.textContent=(sec>=3600?Math.floor(sec/3600)+":":"")+String(Math.floor(sec/60)%60).padStart(sec>=3600?2:1,"0")+":"+String(sec%60).padStart(2,"0")}
 }
 async function liveStart(){
@@ -140,13 +140,17 @@ async function liveStart(){
  try{
    const base=step<60?60:step,segs=seriesFor(await loadBars(RES[base]),base),train=samples(segs);
    r.w=fit(train);r.trained=train.length;r.sigma=stepSigma(segs)*Math.sqrt(step/base);
+   // Seed the recent price path at this step size (finished steps only), so "now" is forecast right away
+   // from the current price — the same way the historical mode treats its typed moment as "now".
+   const now=Date.now()/1000,last=segs.at(-1);
+   if(last)r.x=last.x.filter((_,i)=>last.t[i]<=now).slice(-LOOK);
  }catch{
    r.w=new Array(8).fill(0);r.sigma=2.2e-4*Math.sqrt(step/60);
    r.note="Түүхэн ханш ачаалагдсангүй. Загвар 50%-иас эхэлж, алхам бүрээс суралцана.";
  }
  if(r.token!==token)return;
- // The clock starts once the model is ready, so the first forecast lands exactly one step after the first price.
- r.t0=Date.now();r.phase="Эхний үнийг авч байна…";
+ // The first forecast is made from the price at t0; it is checked at t0+step, and so on.
+ r.t0=Date.now();r.phase="Одоогийн үнийг авч байна…";
  clearInterval(clock);clock=setInterval(tickClock,250);
  await liveSample(r,token);
  liveSchedule(r,token);
