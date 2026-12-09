@@ -2,7 +2,9 @@ importScripts("shared.js");
 const store=chrome.storage.session,prefs=chrome.storage.local;
 const alarmName="talbar-expiry";
 const UNTIL_CLOSED=12*60;   // "until the tab is closed": 12 hours at most
-const settings=async()=>{const {auto=true,minutes=0}=await prefs.get(["auto","minutes"]);return {auto,minutes:TalbarTools.DURATIONS.includes(minutes)?minutes:0}};
+// "enabled" is switched on the dashboard («Идэвхжүүлэх», see bridge.js); until then nothing is shown.
+const settings=async()=>{const {enabled=false,auto=true,minutes=0}=await prefs.get(["enabled","auto","minutes"]);return {enabled,auto,minutes:TalbarTools.DURATIONS.includes(minutes)?minutes:0}};
+const OFF="Өргөтгөл идэвхгүй байна. Талбар самбарын «Сонгосон таб дээр харуулах»-ын доорх «Идэвхжүүлэх»-ийг асаана уу.";
 
 async function selected(id){
  const [tab]=await chrome.tabs.query({active:true,lastFocusedWindow:true});
@@ -64,6 +66,7 @@ async function showing(session){
  return r?.ok===true;
 }
 async function begin(tab,minutes){
+ if(!(await settings()).enabled)throw Error(OFF);
  if(!TalbarTools.isSpy(tab.url,tab.title))throw Error("Yahoo Finance эсвэл TradingView-ийн SPY графикийг сонгоно уу.");
  const data=await resolveSource();
  const {session}=await store.get("session");
@@ -92,8 +95,9 @@ async function act(m,sender){
  const tab=await selected(m.id);
  if(m.kind==="peek"){
    const data=await resolveSource();
-   return {ok:true,...data,showing:session?.id===tab.id&&await showing(session)};
+   return {ok:true,...data,enabled:(await settings()).enabled,showing:session?.id===tab.id&&await showing(session)};
  }
+ if(m.kind==="open-dashboard"){await chrome.tabs.create({url:TalbarTools.DASHBOARD});return {ok:true}}
  if(m.kind==="bind-source"){
    const origin=new URL(tab.url).origin;
    const forecast=await readSource(tab.id,origin);
@@ -119,7 +123,8 @@ chrome.runtime.onMessage.addListener((msg,sender,send)=>{
 chrome.tabs.onUpdated.addListener((id,info,tab)=>{
  if(info.status!=="complete"&&!info.title&&!info.url)return;
  serial(async()=>{
-   const {auto,minutes}=await settings();
+   const {enabled,auto,minutes}=await settings();
+   if(!enabled)return;
    const {session,dismissed={},opened}=await store.get(["session","dismissed","opened"]);
    if(!TalbarTools.isSpy(tab.url,tab.title)){if(dismissed[id])await dismiss(id,false);return}
    // A page still loading would drop the display: wait for "complete" (single-page sites change the title later).
@@ -132,3 +137,16 @@ chrome.tabs.onUpdated.addListener((id,info,tab)=>{
 });
 chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarmName)serial(async()=>{const {session}=await store.get("session");if(session&&session.end<=Date.now())await stop(session,true)})});
 chrome.tabs.onRemoved.addListener(id=>serial(async()=>{const {session}=await store.get("session");if(session?.id===id)await stop(session);await dismiss(id,false)}));
+// Switching off removes the display at once; switching on shows it on a SPY chart already in front.
+chrome.storage.onChanged.addListener((changes,area)=>{
+ if(area!=="local"||!("enabled" in changes))return;
+ serial(async()=>{
+   const {session}=await store.get("session");
+   if(!changes.enabled.newValue){if(session)await stop(session);return}
+   await store.remove("dismissed");
+   const {auto,minutes}=await settings();
+   if(!auto)return;
+   const tab=(await chrome.tabs.query({active:true})).find(t=>TalbarTools.isSpy(t.url,t.title));
+   if(tab)await begin(tab,minutes).catch(()=>{});
+ });
+});

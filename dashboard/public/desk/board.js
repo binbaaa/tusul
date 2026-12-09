@@ -55,6 +55,16 @@ function marketTable(state){
  <td><button class="row-asset" data-detail="${r.id}">${mark(r,true)}<span><b>${ticker(r)}</b><small>${esc(r.name)}</small></span></button></td>
  <td class="num" data-live="${r.id}|price">${price(r)}</td><td class="muted num" title="${groupLabel(r)}" data-live="${r.id}|cmp">${price(r,comparison(r))}</td><td>${badge(delta(r),r.id)}</td><td>${spark(r,false,true)}</td><td class="date-cell" data-live="${r.id}|date">${shortDate(last(r)[0])}${r.archived?" · хадг.":""}</td></tr>`).join("")}</tbody></table></div>${rows.length?"":'<p class="empty">Одон дээр дарж ажиглах хөрөнгөө нэмээрэй.</p>'}</section>`;
 }
+// The browser extension's on/off switch. The extension's bridge.js writes its state on <html>:
+// data-talbar-ext="on"|"off", missing when the extension (1.2 or newer) is not installed.
+function extState(){
+ const st=document.documentElement.dataset.talbarExt,on=st==="on";
+ return {installed:st!==undefined,on,note:st===undefined?"Өргөтгөл суулгаагүй байна. Дарж суулгах заавраа үзнэ үү.":on?"Идэвхтэй · SPY график нээхэд таамаг гарна.":"Идэвхгүй · Асаахад өргөтгөл ажиллана."};
+}
+function extSwitch(){
+ const {on,note}=extState();
+ return `<button class="ext-switch" type="button" role="switch" aria-checked="${on}" data-do="ext-toggle"><span class="ext-track" aria-hidden="true"><i></i></span><span class="ext-text"><b>Идэвхжүүлэх</b><small>${note}</small></span></button>`;
+}
 function modelPanel(r,state){
  const f=state.forecast;
  if(r.id!=="SPY"||!f)return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2></div><div class="model-empty">${icon("layers",30)}<h3>${r.id==="SPY"?"Өгөгдөл хүрэлцэхгүй":"SPY дээр сургасан 3 загвар"}</h3><p>${r.id==="SPY"?"Хаагдсан өдрүүдийн ханшаа шинэчилж дахин оролдоно уу.":ticker(r)+"-д зориулсан загвар хараахан сургаагүй. Энэ хөрөнгийн бодит хөдөлгөөнийг графикаас харж болно."}</p>${r.id!=="SPY"?'<button class="button" data-detail="SPY">SPY-ийн шинжилгээ</button>':""}</div></section>`;
@@ -62,7 +72,7 @@ function modelPanel(r,state){
  <div class="model-intro"><b>5 арилжааны өдрийн чиглэл</b><span>${shortDate(f.asOf)}-ны хаалтаар тооцов</span></div>
  ${f.models.map(m=>{const up=Math.round(m.up*1000)/10,down=100-up;return `<div class="model-row"><div><strong>${esc(m.name)}</strong><small>Өсөх магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Буурах / хэвээр ${num(down,1)}%</small></div>`}).join("")}
  <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div>
- <button class="overlay-link" data-do="overlay">${icon("tab",16)} Сонгосон таб дээр харуулах</button></section>`;
+ <button class="overlay-link" data-do="overlay">${icon("tab",16)} Сонгосон таб дээр харуулах</button>${extSwitch()}</section>`;
 }
 function detailStats(r){
  const b=last(r),p=previous(r);
@@ -81,4 +91,4 @@ function body(state){
  <div class="middle">${plotCard(r,state,false)}${fxPanel(state.rows)}</div>`+marketTable(state);
 }
 
-export {frame,watchList,marketTable,modelPanel,body,detailSessions};
+export {frame,watchList,marketTable,modelPanel,body,detailSessions,extState};

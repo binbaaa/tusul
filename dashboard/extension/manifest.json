@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Талбар · SPY",
-  "version": "1.1.0",
-  "description": "Yahoo Finance, TradingView-ийн SPY графикийн буланд гурван загварын 5 өдрийн магадлалыг шууд харуулна.",
+  "version": "1.2.0",
+  "description": "Талбар самбар дээр идэвхжүүлсэн үед Yahoo Finance, TradingView-ийн SPY графикийн буланд гурван загварын 5 өдрийн магадлалыг харуулна.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -13,6 +13,19 @@
     "https://binbaaa.github.io/*",
     "https://finance.yahoo.com/*",
     "https://*.tradingview.com/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://binbaaa.github.io/tusul/*",
+        "http://127.0.0.1/*",
+        "http://localhost/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_idle"
+    }
   ],
   "action": {
     "default_title": "Талбар · SPY таамаг",

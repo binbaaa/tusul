@@ -1,5 +1,5 @@
 import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime,ubClock,livePatch} from "./view.js";
-import {frame,watchList,marketTable,body,detailSessions} from "./board.js";
+import {frame,watchList,marketTable,body,detailSessions,extState} from "./board.js";
 import {at,api,route,STATIC} from "./site.js";
 import {bindChart,refreshChart} from "./chart.js";
 import {quickClick,quickChange,tickClock,plotTip} from "./horizon.js";
@@ -12,7 +12,7 @@ const $=s=>document.querySelector(s);
 let pins=["SPY","NVDA","BTC"];
 try{const saved=JSON.parse(localStorage.getItem("talbar.pins"));if(Array.isArray(saved))pins=saved.filter(x=>typeof x==="string").slice(0,18)}catch{}
 const state={page:"overview",selected:"SPY",range:"3",style:"candle",filter:"all",sort:"default",rows:[],forecast:null,pins,busy:false,checked:null};
-let previousFocus,toastTimer;
+let previousFocus,toastTimer,extAsked=false;
 function toast(text){const t=$("#toast");t.textContent=text;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},4100)}
 function readUrl(){
  state.page=route()==="analysis"?"analysis":"overview";
@@ -115,9 +115,23 @@ function info(){
 function overlay(){
  modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна.</p><ol class="steps">
  <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
- <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа сонгоно.</li>
+ <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа сонгоно. Өмнөх хувилбар суулгасан бол эхлээд түүнийгээ <b>Remove</b> хийнэ.</li>
+ <li>Энэ хуудсыг дахин ачаалаад «Сонгосон таб дээр харуулах»-ын доорх <b>Идэвхжүүлэх</b>-ийг асаана. Асаагаагүй үед өргөтгөл юу ч харуулахгүй.</li>
  <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ. Өөр таб дээр өргөтгөлийн дүрсийг дарвал таамгийг харж, SPY графикийг нэг товчоор нээнэ.</li></ol>
  <p class="field-note">Өргөтгөл таамгийг энэ сайтаас (${esc(location.host)}) шууд уншдаг тул самбарыг нээлттэй байлгах, холбох шаардлагагүй. Тухайн табын хаяг, гарчгаар SPY-г танина. График солигдох, хугацаа дуусах эсвэл «Зогсоох» үед ажиглалт дуусна.</p>`);
+}
+// The extension answers a switch press by updating <html data-talbar-ext> (see board.js).
+function paintExt(){
+ const b=$(".ext-switch");if(!b)return;
+ const {on,note}=extState();
+ b.setAttribute("aria-checked",String(on));b.querySelector("small").textContent=note;
+ if(extAsked){extAsked=false;toast(on?"Өргөтгөл идэвхжлээ. SPY график нээхэд таамаг гарна.":"Өргөтгөлийг унтраалаа.")}
+}
+function toggleExt(){
+ const html=document.documentElement,{installed,on}=extState();
+ if(!installed){overlay();return}
+ html.dataset.talbarWant=on?"off":"on";extAsked=true;
+ document.dispatchEvent(new Event("talbar-extension-toggle"));
 }
 function togglePin(id){
  state.pins=state.pins.includes(id)?state.pins.filter(k=>k!==id):[...state.pins,id];
@@ -158,6 +172,7 @@ async function start(){
    if(action==="sources")sources();
    if(action==="model-info")info();
    if(action==="overlay")overlay();
+   if(action==="ext-toggle")toggleExt();
    if(action==="close-modal")closeModal();
    if(action==="chat")openChat();
    if(action==="close-chat")closeChat();
@@ -188,6 +203,7 @@ async function start(){
    }
  });
  window.addEventListener("popstate",()=>{readUrl();render()});
+ document.addEventListener("talbar-extension-state",paintExt);
  document.addEventListener("keydown",e=>{
    if(e.key==="Escape"&&!$("#desk-dialog").open){document.body.classList.remove("menu-open");if(!$("#chat-panel").hidden)closeChat()}
    if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!$("#desk-dialog").open&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)){e.preventDefault();openSearch()}

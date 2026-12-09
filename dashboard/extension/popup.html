@@ -1,11 +1,11 @@
 <!doctype html><html lang="mn"><meta charset="utf-8"><title>Талбар · SPY</title><style>
 *{box-sizing:border-box}body{width:310px;margin:0;padding:16px 18px;font:14px/1.5 system-ui;background:#121a22;color:#edf4f4}h1{font-size:20px;margin:0 0 2px}p{margin:4px 0 10px;color:#bdcad5}label{display:block;margin:0 0 5px;color:#c8d5df;font-size:13px}button,select{font:inherit;padding:8px 10px;border:1px solid #40544b;border-radius:7px;width:100%;margin-bottom:7px}button{background:#afeec7;color:#14291f;font-weight:700;cursor:pointer}select{background:#1b2831;color:white}button:disabled{opacity:.5}small{color:#a8b9c5}.stop{background:#35313b;color:#ffd0d5}.quiet{background:#1b2831;color:#cfe9da}[hidden]{display:none!important}#status{display:block;white-space:pre-wrap;min-height:1em}
 .card{border:1px solid #2f4049;border-radius:10px;padding:8px 11px;margin:6px 0 12px;background:#0f161d}.card header{display:flex;justify-content:space-between;color:#b0c2ce;font-size:12px;margin-bottom:2px}.row{display:flex;justify-content:space-between;padding:4px 0;border-bottom:1px solid #24323b}.row:last-child{border:0}.row span{color:#aff0c9;font-variant-numeric:tabular-nums}.hint{font-size:11px;color:#8fa2b0}
-.check{display:flex;align-items:center;gap:8px;margin:6px 0 8px;font-size:13px}.check input{width:auto;margin:0}</style>
+.off{color:#ffd9a8}.check{display:flex;align-items:center;gap:8px;margin:6px 0 8px;font-size:13px}.check input{width:auto;margin:0}</style>
 <h1>Талбар · SPY</h1><p id="lead">Таамгийг уншиж байна…</p>
 <div class="card" id="card" hidden><header><b>5 арилжааны өдөр</b><span id="asof"></span></header><div class="hint">Загвар · Өсөх / Буурах буюу хэвээр</div><div id="models"></div></div>
 <div id="controls" hidden><label for="duration">Графикт харуулах хугацаа</label><select id="duration"><option value="0">Таб хаах хүртэл</option><option value="5">5 минут</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">1 цаг</option></select><button id="start">Графикт харуулах</button><button class="stop" id="stop" hidden>Зогсоох</button></div>
-<button id="open" hidden>Yahoo-ийн SPY графикийг нээх</button>
+<button id="dash" hidden>Талбар самбарыг нээж идэвхжүүлэх</button><button id="open" hidden>Yahoo-ийн SPY графикийг нээх</button>
 <button class="quiet" id="link" hidden>Энэ самбарын таамгийг ашиглах</button>
-<label class="check"><input type="checkbox" id="auto"> SPY график нээгдэхэд автоматаар харуулах</label>
+<label class="check" id="auto-row"><input type="checkbox" id="auto"> SPY график нээгдэхэд автоматаар харуулах</label>
 <small id="status" role="status"></small><script src="shared.js"></script><script src="popup.js"></script></html>

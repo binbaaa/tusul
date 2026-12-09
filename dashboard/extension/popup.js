@@ -38,7 +38,12 @@ async function init(){
  let peek=null;
  try{peek=await call("peek");paint(peek.forecast,peek.cached,peek.from)}
  catch(e){el("status").textContent=e.message}
- if(spy){
+ if(peek&&!peek.enabled){
+   // Off until the dashboard's «Идэвхжүүлэх» switch is turned on.
+   el("lead").className="off";el("auto-row").hidden=true;
+   el("lead").textContent=dashboard?"Өргөтгөл идэвхгүй байна. Энэ самбарын «Сонгосон таб дээр харуулах»-ын доорх «Идэвхжүүлэх»-ийг асаана уу.":"Өргөтгөл идэвхгүй байна. Талбар самбарын «Сонгосон таб дээр харуулах»-ын доорх «Идэвхжүүлэх»-ийг асаасны дараа SPY график дээр таамаг гарна.";
+   el("dash").hidden=dashboard;
+ }else if(spy){
    el("lead").textContent="Энэ SPY график дээр таамгийг баруун дээд буланд харуулна.";
    el("controls").hidden=false;
    // Opening the button on a SPY chart is enough: the forecast appears at once.
@@ -60,5 +65,6 @@ el("duration").onchange=async()=>{
 action("start",async()=>{await show(Number(el("duration").value))});
 action("stop",async()=>{await call("stop");window.close()});
 action("open",async()=>{await call("open-chart");window.close()});
+action("dash",async()=>{await call("open-dashboard");window.close()});
 action("link",async()=>{const r=await call("bind-source");el("status").textContent="Холбогдлоо · "+r.asOf+". Одоо SPY графикаа нээгээрэй."});
 init().catch(()=>{el("lead").textContent="";el("status").textContent="Энэ табад хандах боломжгүй байна."});

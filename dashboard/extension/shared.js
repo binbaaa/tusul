@@ -2,6 +2,7 @@ globalThis.TalbarTools={
  // The published Талбар dashboard: its forecast is refreshed every 10 minutes by GitHub Actions.
  FEED:"https://binbaaa.github.io/tusul/api/market.json",
  CHART:"https://finance.yahoo.com/quote/SPY/chart/",
+ DASHBOARD:"https://binbaaa.github.io/tusul/analysis",
  // Minutes a display lasts; 0 means until the tab is closed.
  DURATIONS:[0,5,15,30,60],
  isSpy(url,title=""){
