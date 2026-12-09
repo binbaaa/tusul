@@ -1,6 +1,7 @@
 # Publishes the Талбар dashboard (dashboard/) to GitHub Pages: https://<owner>.github.io/<repo>/
-# Pages serves only files, so the build saves the market and SPY bar data as JSON.
-# The schedule rebuilds it about every 10 minutes (GitHub may start scheduled runs late).
+# Pages serves the gh-pages branch. This rebuilds that branch as one fresh commit, with the
+# market and SPY bar data saved as JSON, on every push and about every 10 minutes
+# (GitHub may start scheduled runs late).
 name: Талбар → GitHub Pages
 
 on:
@@ -12,49 +13,31 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
-  deploy:
+  publish:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}analysis#quick
     steps:
-      # Until Pages is turned on (Settings → Pages → Source: GitHub Actions) the run ends here, green.
-      - name: Check that GitHub Pages is turned on
-        id: pages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh api "repos/${{ github.repository }}/pages" --silent; then
-            echo "on=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::GitHub Pages is off: Settings → Pages → Source: GitHub Actions"
-            echo "on=false" >> "$GITHUB_OUTPUT"
-          fi
-      - if: steps.pages.outputs.on == 'true'
-        uses: actions/checkout@v5
-      - if: steps.pages.outputs.on == 'true'
-        uses: actions/setup-node@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - name: Build the static site with fresh prices
-        if: steps.pages.outputs.on == 'true'
         run: node dashboard/market/build-pages.mjs _site
-      - if: steps.pages.outputs.on == 'true'
-        uses: actions/configure-pages@v5
-      - if: steps.pages.outputs.on == 'true'
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: _site
-      - id: deployment
-        if: steps.pages.outputs.on == 'true'
-        uses: actions/deploy-pages@v4
+      - name: Replace the gh-pages branch with the new build
+        run: |
+          auth=$(git config --get http.https://github.com/.extraheader)
+          cd _site
+          touch .nojekyll
+          git init -q -b gh-pages
+          git config http.https://github.com/.extraheader "$auth"
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Талбар: ${GITHUB_SHA::7}, ханш $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q --force "https://github.com/${GITHUB_REPOSITORY}.git" gh-pages

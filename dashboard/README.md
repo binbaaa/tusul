@@ -18,7 +18,7 @@ node market/local.mjs
 
 ## GitHub Pages хувилбар
 
-`.github/workflows/pages.yml` нь `market/build-pages.mjs`-ийг ажиллуулж статик хуулбар бүтээнэ: хуудас, `public/desk/` файлууд, мөн `/api/market` болон SPY-ийн 1m/5m/1h/1d ханшийг JSON файл болгон хадгална. Workflow push хийх бүрт болон 10 минут тутам ажиллана (GitHub хуваарьт ажлыг хоцроож эхлүүлэх нь бий). Локал туршихдаа: `node market/build-pages.mjs _site`.
+`.github/workflows/pages.yml` нь `market/build-pages.mjs`-ийг ажиллуулж статик хуулбар бүтээнэ: хуудас, `public/desk/` файлууд, мөн `/api/market` болон SPY-ийн 1m/5m/1h/1d ханшийг JSON файл болгон хадгалаад `gh-pages` салбарт байршуулна. GitHub Pages тэр салбараас үйлчилнэ. Workflow push хийх бүрт болон 10 минут тутам ажиллана (GitHub хуваарьт ажлыг хоцроож эхлүүлэх нь бий). Локал туршихдаа: `node market/build-pages.mjs _site`.
 
 ## Өгөгдөл
 
