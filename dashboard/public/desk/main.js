@@ -1,5 +1,6 @@
 import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime} from "./view.js";
 import {frame,watchList,marketTable,body} from "./board.js";
+import {at,api,route,STATIC} from "./site.js";
 import {bindChart} from "./chart.js";
 import {quickClick,quickChange,tickClock} from "./horizon.js";
 import {openChat,closeChat,ask,paintChat,setKey,readStatus,chatState} from "./chat.js";
@@ -11,14 +12,14 @@ const state={page:"overview",selected:"SPY",range:"3",style:"candle",filter:"all
 let previousFocus,toastTimer;
 function toast(text){const t=$("#toast");t.textContent=text;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},4100)}
 function readUrl(){
- state.page=location.pathname.replace(/\/$/,"")==="/analysis"?"analysis":"overview";
+ state.page=route()==="analysis"?"analysis":"overview";
  const id=new URLSearchParams(location.search).get("symbol");
  state.selected=state.rows.some(r=>r.id===id)?id:"SPY";
 }
 function navigate(page,id=state.selected){
  if(!state.rows.some(r=>r.id===id))id="SPY";
  state.page=page;state.selected=id;document.body.classList.remove("menu-open");
- const url=(page==="analysis"?"/analysis":"/")+(id==="SPY"?"":"?symbol="+encodeURIComponent(id));
+ const url=at(page==="analysis"?"analysis":"")+(id==="SPY"?"":"?symbol="+encodeURIComponent(id));
  if(location.pathname+location.search!==url)history.pushState({}, "",url);
  render();window.scrollTo(0,0);
 }
@@ -46,7 +47,7 @@ async function refresh(announce=true){
  state.busy=true;
  const button=$("#refresh");if(button){button.disabled=true;button.classList.add("spinning");button.querySelector("span").textContent="Уншиж байна"}
  try{
-   const res=await fetch("/api/market",{cache:"no-store",signal:AbortSignal.timeout(27500)});
+   const res=await fetch(api("/api/market"),{cache:"no-store",signal:AbortSignal.timeout(27500)});
    if(!res.ok)throw Error("feed");
    const data=await res.json();
    if(!data.rows?.length)throw Error("empty");
@@ -75,6 +76,7 @@ function openSearch(){
  $("#find-asset").onkeydown=e=>{if(e.key==="Enter")$("#search-results button")?.click()};$("#find-asset").focus();
 }
 function settings(){
+ if(STATIC){modal("AI холболт",`<p>Энэ GitHub Pages хувилбар сервергүй тул NVIDIA-гийн хэлний загварт холбогдохгүй. Туслах самбарын ханш, SPY-ийн таамгаас тоон тойм гаргана.</p><p>Хэлний загвараар хариулт авах бол dashboard-ыг компьютер дээрээ <code>node market/local.mjs</code>-ээр ажиллуулна.</p>`);return}
  const k=chatState();
  modal("AI холболт",`<div class="provider"><span class="bot-avatar">${icon("cpu")}</span><div><b>NVIDIA NIM</b><small>Nemotron 3.5 Lightning</small></div></div><p>Асуулт, самбарын ханш болон SPY-ийн тооцоог NVIDIA-д илгээж Монгол хэлээр тайлбар авна.</p>
  <form id="key-form"><label for="nim-key">NVIDIA API түлхүүр</label><input type="password" id="nim-key" placeholder="nvapi-…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000" required>
@@ -86,7 +88,7 @@ function sources(){
  <div><b>Хувьцаа, SPY · Yahoo Finance</b><p>АНУ-ын үндсэн арилжааны өдрийн нээлт, дээд, доод, сүүлийн үнэ, хэмжээ. Өөрчлөлтийг өмнөх хаалттай харьцуулна.</p><a href="https://finance.yahoo.com/quote/SPY/history/" target="_blank" rel="noreferrer">SPY ханш ${icon("external",13)}</a></div>
  <div><b>Койн · Coinbase Exchange</b><p>USD хосын өдрийн лаа. Өдөр UTC 00:00-д эхэлнэ. Өөрчлөлт нь өмнөх UTC өдрийн хаалттай харьцуулсан дүн.</p><a href="https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles" target="_blank" rel="noreferrer">Coinbase өгөгдөл ${icon("external",13)}</a></div>
  <div><b>Валют · Frankfurter</b><p>Нэг нэгж гадаад валют хэдэн төгрөгтэй тэнцэхийг харуулна. Өдрийн лавлах ханшид биржийн нээлт байдаггүй тул өмнөх ажиглалтыг суурь болгов.</p><a href="https://frankfurter.dev/currencies/mnt/" target="_blank" rel="noreferrer">MNT ханш ${icon("external",13)}</a></div></div>
- <p class="field-note">Самбар нээлттэй үед 5 минут тутам ханшаа шалгана. Эх сурвалж саатвал сүүлд авсан огноотой өгөгдлийг харуулна.${state.checked?" Сүүлд шалгасан цаг (УБ) "+ubTime(state.checked)+".":""}</p>`);
+ <p class="field-note">${STATIC?"Энэ GitHub Pages хувилбарт ханшийг ойролцоогоор 10–15 минут тутам шинэчилнэ. «Хугацааны таамаг»-ийн «Одоо» горим зөвхөн компьютер дээр ажиллуулахад ажиллана.":"Самбар нээлттэй үед 5 минут тутам ханшаа шалгана."} Эх сурвалж саатвал сүүлд авсан огноотой өгөгдлийг харуулна.${state.checked?" Сүүлд шалгасан цаг (УБ) "+ubTime(state.checked)+".":""}</p>`);
 }
 function info(){
  modal("SPY-ийн загварууд",`<p>Төслийн 10 загвараас 2014–2016 оны 750 өдрийн шалгалтад өсөх өдрийг бусдаас ялгах оноо (AUC) хамгийн өндөр гурвыг оруулсан.</p>
@@ -94,7 +96,7 @@ function info(){
 }
 function overlay(){
  modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна.</p><ol class="steps">
- <li><a href="/desk/talbar-tab.zip" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
+ <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
  <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа сонгоно.</li>
  <li>Энэ самбар дээр өргөтгөлийн дүрсийг дарж <b>Таамаг холбох</b> товчийг сонгоно.</li>
  <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табаа нээгээд өргөтгөлөөс 5, 15, 30 минутаа сонгож <b>Эхлүүлэх</b> дарна.</li></ol>
@@ -108,11 +110,11 @@ function togglePin(id){
 }
 async function start(){
  try{
-   const [sr,fr]=await Promise.all([fetch("/desk/snapshot.json"),fetch("/desk/forecast.json")]);
+   const [sr,fr]=await Promise.all([fetch(at("desk/snapshot.json")),fetch(at("desk/forecast.json"))]);
    if(!sr.ok||!fr.ok)throw Error("archive");
    state.rows=await sr.json();state.forecast=await fr.json();
  }catch{
-   try{const r=await fetch("/api/market");if(!r.ok)throw Error();const d=await r.json();state.rows=d.rows;state.forecast=d.forecast}
+   try{const r=await fetch(api("/api/market"));if(!r.ok)throw Error();const d=await r.json();state.rows=d.rows;state.forecast=d.forecast}
    catch{root.innerHTML='<p class="boot">Ханшийг уншиж чадсангүй. <button onclick="location.reload()">Дахин ачаалах</button></p>';return}
  }
  readUrl();root.innerHTML=frame();render();headerClock();
@@ -126,7 +128,7 @@ async function start(){
    if(p.jump){if(e.ctrlKey||e.metaKey)return;e.preventDefault();navigate("analysis","SPY");document.getElementById(p.jump)?.scrollIntoView({behavior:"smooth",block:"start"});return}
    if(p.q){quickClick(el);return}
    if(p.page){if(e.ctrlKey||e.metaKey)return;e.preventDefault();navigate(p.page,p.page==="overview"?"SPY":state.selected);return}
-   if(p.chart){state.selected=p.chart;history.replaceState({},"","/?symbol="+p.chart);render();return}
+   if(p.chart){state.selected=p.chart;history.replaceState({},"",at("")+"?symbol="+p.chart);render();return}
    if(p.filter){state.filter=p.filter;$("#market-table").outerHTML=marketTable(state);return}
    if(p.pin){togglePin(p.pin);return}
    if(p.range||p.style){if(p.range)state.range=p.range;if(p.style)state.style=p.style;render();return}

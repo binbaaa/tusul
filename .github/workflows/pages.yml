@@ -1,0 +1,42 @@
+# Publishes the Талбар dashboard (dashboard/) to GitHub Pages: https://<owner>.github.io/<repo>/
+# Pages serves only files, so the build saves the market and SPY bar data as JSON.
+# The schedule rebuilds it about every 10 minutes (GitHub may start scheduled runs late).
+name: Талбар → GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["dashboard/**", ".github/workflows/pages.yml"]
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}analysis#quick
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Build the static site with fresh prices
+        run: node dashboard/market/build-pages.mjs _site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

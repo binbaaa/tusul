@@ -1,4 +1,6 @@
-const icon=(id,size=18)=>`<svg class="icon" width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="/desk/icons.svg#${id}"></use></svg>`;
+import {at} from "./site.js";
+const ICONS=at("desk/icons.svg");
+const icon=(id,size=18)=>`<svg class="icon" width="${size}" height="${size}" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><use href="${ICONS}#${id}"></use></svg>`;
 const esc=text=>String(text??"").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
 const last=r=>r.bars.at(-1);
 const previous=r=>r.bars.at(-2);
@@ -14,11 +16,11 @@ const typeName={stock:"Хувьцаа",etf:"ETF",coin:"Койн",fx:"Валют"
 const symbols={SPY:"layers",NVDA:"nvidia",AAPL:"apple",MSFT:"windows",GOOGL:"google",AMZN:"amazon",META:"meta",BTC:"bitcoin",ETH:"ethereum",SOL:"solana",XRP:"xrp",DOGE:"dogecoin",USD:"us",EUR:"eu",CNY:"cn",JPY:"jp",KRW:"kr",AUD:"au"};
 function mark(r,small=false){
   const style=`asset-mark m-${r.id.toLowerCase()}${small?" small":""}`;
-  if(r.kind==="fx")return `<span class="${style} flag"><img alt="" src="/desk/marks/${symbols[r.id]}.svg"></span>`;
+  if(r.kind==="fx")return `<span class="${style} flag"><img alt="" src="${at("desk/marks/"+symbols[r.id]+".svg")}"></span>`;
   if(r.id==="SPY")return `<span class="${style}">${icon("layers",small?17:23)}</span>`;
   if(r.id==="MSFT")return `<span class="${style}"><i class="windows"><b></b><b></b><b></b><b></b></i></span>`;
   if(r.id==="AMZN")return `<span class="${style}"><b class="a-logo">a</b></span>`;
-  return `<span class="${style}"><i style="--logo:url('/desk/marks/${symbols[r.id]}.svg')"></i></span>`;
+  return `<span class="${style}"><i style="--logo:url('${at("desk/marks/"+symbols[r.id]+".svg")}')"></i></span>`;
 }
 const shortDate=d=>d?String(d).slice(0,10).replaceAll("-","."):"—";
 const ubTime=d=>d?new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Ulaanbaatar",hour:"2-digit",minute:"2-digit",hour12:false}).format(new Date(d)):"—";

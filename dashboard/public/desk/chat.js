@@ -1,9 +1,11 @@
 import {icon,esc,last,previous,delta,percent,price,ticker,shortDate,num,summary,isOld} from "./view.js";
+import {STATIC} from "./site.js";
 const convo=[];
 let key="",serverKey=false,waiting=false,opener=null,draft="";
-function aiStatus(){return Boolean(key||serverKey)}
+function aiStatus(){return !STATIC&&Boolean(key||serverKey)}
 function setKey(value){key=value.trim()}
 async function readStatus(){
+ if(STATIC)return;
  try{const response=await fetch("/api/ai-status");serverKey=(await response.json()).configured===true}catch{}
 }
 function chatState(){return {personal:!!key,server:serverKey}}
@@ -29,7 +31,7 @@ function localAnswer(q,s){
    return `Самбарын хувьцаа, ETF, койноос хамгийн өндөр өөрчлөлттэй нь ${describe(high)} Хамгийн бага өөрчлөлттэй нь ${describe(low)}\n\nЭдгээрийг ажиглах жагсаалтад харьцуулж болно. Зах зээл бүр өөр өдрийн хаалттай байж болно. Өнгөрсөн өөрчлөлт дараагийн арилжааны ашгийг тогтоохгүй.`+
    ([high,low].some(a=>a.archived||isOld(a))?" Харьцуулалтад хадгалсан эсвэл хуучин огноотой ханш орсон.":"");
  }
- return "Түлхүүргүй товч тоймоор хөрөнгийн тэмдэг (жишээ нь BTC), нээлтийн үнэ, өдрийн хөдөлгөөн эсвэл SPY-ийн таамгийг асууж болно. Чөлөөт асуултаа хэлний загварт илгээхийн тулд «AI холболт»-оор NVIDIA түлхүүрээ холбоорой.";
+ return "Түлхүүргүй товч тоймоор хөрөнгийн тэмдэг (жишээ нь BTC), нээлтийн үнэ, өдрийн хөдөлгөөн эсвэл SPY-ийн таамгийг асууж болно. "+(STATIC?"Хэлний загварын хариулт зөвхөн компьютер дээр ажиллуулахад боломжтой.":"Чөлөөт асуултаа хэлний загварт илгээхийн тулд «AI холболт»-оор NVIDIA түлхүүрээ холбоорой.");
 }
 function paintChat(){
  const panel=document.querySelector("#chat-panel");
@@ -37,7 +39,7 @@ function paintChat(){
  const ai=aiStatus();
  panel.innerHTML=`<div class="chat-head"><span class="bot-avatar">${icon("spark",21)}</span><div><h2>Талбар туслах</h2><small>${ai?"NVIDIA · Хэлний загвар":"Түлхүүргүй · Тоон тойм"}</small></div><button class="icon-button" data-do="settings" aria-label="AI холболт">${icon("key",16)}</button><button class="icon-button" data-do="close-chat" aria-label="Чатыг хаах">${icon("close",17)}</button></div>
  <div class="chat-stream" aria-live="polite">${convo.length?convo.map(m=>`<div class="message ${m.role==="user"?"me":"them"}">${m.role==="assistant"?`<b>${esc(m.mode)}</b>`:""}<p>${esc(m.content)}</p></div>`).join(""):`<div class="chat-hello">${icon("activity",25)}<h3>Юуг харьцуулах вэ?</h3><p>Самбар дээрх үнэ, өөрчлөлт, SPY-ийн таамгаас асуугаарай.</p></div><div class="suggestions">${["Өнөөдөр аль арилжааг ажиглавал тохиромжтой вэ?","SPY-ийн 3 загвар юу гэж байна?","BTC-ийн нээлтийн үнэ хэд вэ?"].map(t=>`<button data-ask="${esc(t)}">${esc(t)}</button>`).join("")}</div>`}${waiting?'<p class="typing">Хариултыг бэлтгэж байна…</p>':""}</div>
- ${ai?"":`<button class="connect-chat" data-do="settings">${icon("key",14)} API түлхүүрээр AI холбох</button>`}<form id="chat-form"><label class="sr" for="chat-q">Асуултаа бичих</label><input id="chat-q" maxlength="900" placeholder="Асуултаа бичих…" autocomplete="off" value="${esc(draft)}" ${waiting?"disabled":""}><button type="submit" aria-label="Асуулт илгээх" ${waiting?"disabled":""}>${icon("send",17)}</button></form>`;
+ ${ai||STATIC?"":`<button class="connect-chat" data-do="settings">${icon("key",14)} API түлхүүрээр AI холбох</button>`}<form id="chat-form"><label class="sr" for="chat-q">Асуултаа бичих</label><input id="chat-q" maxlength="900" placeholder="Асуултаа бичих…" autocomplete="off" value="${esc(draft)}" ${waiting?"disabled":""}><button type="submit" aria-label="Асуулт илгээх" ${waiting?"disabled":""}>${icon("send",17)}</button></form>`;
  const stream=panel.querySelector(".chat-stream");stream.scrollTop=stream.scrollHeight;
  panel.querySelector("#chat-q").oninput=e=>{draft=e.target.value};
 }

@@ -6,19 +6,14 @@ import path from "node:path";
 import {handleAPI} from "./api.mjs";
 const root=fileURLToPath(new URL("../public",import.meta.url));
 const port=Number(process.env.PORT || 8080);
-// On this computer the server answers only 127.0.0.1/localhost, which guards against DNS rebinding.
-// On a host such as Render, HOST=0.0.0.0 makes it answer its public address behind the host's HTTPS proxy.
-const bind=process.env.HOST || "127.0.0.1";
-const hosted=bind!=="127.0.0.1";
-const origin="http://"+(hosted?bind:"127.0.0.1")+":"+port;
+const origin="http://127.0.0.1:"+port;
 const types={".html":"text/html; charset=utf-8",".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",".json":"application/json",".svg":"image/svg+xml",".zip":"application/zip"};
 import {shell} from "./shell.mjs";
 createServer(async(req,res)=>{
   try{
     const host=req.headers.host;
-    if(!hosted&&!["127.0.0.1:"+port,"localhost:"+port].includes(host)){res.writeHead(403).end();return}
-    const proto=hosted&&req.headers["x-forwarded-proto"]==="https"?"https":"http";
-    const url=new URL(req.url,proto+"://"+host);
+    if(!["127.0.0.1:"+port,"localhost:"+port].includes(host)){res.writeHead(403).end();return}
+    const url=new URL(req.url,"http://"+host);
     if(url.pathname.startsWith("/api/")){
       const chunks=[]; let bytes=0;
       for await(const piece of req){ bytes+=piece.length; if(bytes>32000){res.writeHead(413).end();return} chunks.push(piece); }
@@ -33,4 +28,4 @@ createServer(async(req,res)=>{
     const file=await readFile(path.join(root,name));
     res.writeHead(200,{"Content-Type":types[path.extname(name)]||"application/octet-stream","X-Content-Type-Options":"nosniff"}).end(req.method==="HEAD"?undefined:file);
   }catch{res.writeHead(404).end()}
-}).listen(port,bind,()=>console.log("Талбар: "+origin));
+}).listen(port,"127.0.0.1",()=>console.log("Талбар: "+origin));

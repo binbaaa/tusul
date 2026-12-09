@@ -1,12 +1,13 @@
 import {quickPanel} from "./horizon.js";
+import {at} from "./site.js";
 import {icon,esc,last,previous,delta,num,price,percent,sign,badge,ticker,typeName,mark,shortDate,ubTime,groupLabel,comparison,isOld,spark} from "./view.js";
 function frame(){
   return `<div class="layout"><aside class="rail" id="rail">
-    <a href="/" class="brand" data-page="overview" aria-label="Талбарын нүүр"><img src="/desk/favicon.svg" width="37" height="37" alt=""><strong>Talbar<span>.</span></strong></a>
+    <a href="${at("")}" class="brand" data-page="overview" aria-label="Талбарын нүүр"><img src="${at("desk/favicon.svg")}" width="37" height="37" alt=""><strong>Talbar<span>.</span></strong></a>
     <nav aria-label="Үндсэн цэс"><div class="rail-label">Ажлын талбар</div>
-    <a href="/" class="nav-item" data-page="overview">${icon("overview")} Зах зээлийн тойм</a>
-    <a href="/analysis" class="nav-item" data-page="analysis">${icon("candles")} Хөрөнгийн шинжилгээ</a>
-    <a href="/analysis#quick" class="nav-item" data-jump="quick">${icon("clock")} Хугацааны таамаг</a></nav>
+    <a href="${at("")}" class="nav-item" data-page="overview">${icon("overview")} Зах зээлийн тойм</a>
+    <a href="${at("analysis")}" class="nav-item" data-page="analysis">${icon("candles")} Хөрөнгийн шинжилгээ</a>
+    <a href="${at("analysis")}#quick" class="nav-item" data-jump="quick">${icon("clock")} Хугацааны таамаг</a></nav>
     <section class="watch"><div class="rail-label">Ажиглах жагсаалт <button class="icon-button tiny" data-do="search" aria-label="Хөрөнгө хайх">${icon("search",14)}</button></div><div id="watch"></div></section>
     <div class="rail-bottom"><button class="nav-item" data-do="sources">${icon("globe")} Өгөгдлийн эх сурвалж</button><button class="nav-item" data-do="settings">${icon("key")} AI холболт</button>
     <div class="rail-foot">${icon("layers",16)} <span>DS-2203 <small>Сургалтын төсөл</small></span></div></div></aside>
