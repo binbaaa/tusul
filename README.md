@@ -26,4 +26,14 @@ python spyfit.py
 
 ## Зах зээлийн dashboard
 
-[Талбар dashboard-ыг нээх](https://talbar-market-spy.cozysole2051.chatgpt.site) · [Dashboard-ын эх код, ажиллуулах заавар](dashboard/README.md)
+Хамгийн сүүлийн хувилбар (хугацааны таамаг: «Одоо», «Түүхэн хугацаа») энэ репогийн [`dashboard/`](dashboard) хавтсанд байна. Node.js 22.13 эсвэл шинэ хувилбартай компьютер дээр ажиллуулна:
+
+```sh
+git clone https://github.com/binbaaa/tusul.git
+cd tusul/dashboard
+node market/local.mjs
+```
+
+Дараа нь браузераар http://127.0.0.1:8080/analysis#quick нээнэ. Windows дээр `dashboard/Start_Talbar.cmd` дээр давхар дарахад сервер асаж, браузер өөрөө нээгдэнэ. [Дэлгэрэнгүй заавар](dashboard/README.md)
+
+Өмнө нь chatgpt.site дээр нийтэлсэн хуудас энэ репогоос тусдаа байршсан тул шинэ өөрчлөлтүүдийг агуулаагүй.
