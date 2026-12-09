@@ -1,0 +1,17 @@
+# Render.com blueprint: runs the Талбар dashboard (dashboard/) as a free web service.
+# README-ийн «Deploy to Render» товч энэ файлыг уншина.
+services:
+  - type: web
+    name: talbar-dashboard
+    runtime: node
+    plan: free
+    rootDir: dashboard
+    buildCommand: node --version
+    startCommand: node market/local.mjs
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: 22.13.0
