@@ -1,9 +1,12 @@
-import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime} from "./view.js";
-import {frame,watchList,marketTable,body} from "./board.js";
+import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime,ubClock,livePatch} from "./view.js";
+import {frame,watchList,marketTable,body,detailSessions} from "./board.js";
 import {at,api,route,STATIC} from "./site.js";
-import {bindChart} from "./chart.js";
-import {quickClick,quickChange,tickClock} from "./horizon.js";
-import {openChat,closeChat,ask,paintChat,setKey,readStatus,chatState} from "./chat.js";
+import {bindChart,refreshChart} from "./chart.js";
+import {quickClick,quickChange,tickClock,plotTip} from "./horizon.js";
+import {tipMove,tipHide,tipRefresh} from "./tip.js";
+import {startLive} from "./live.js";
+import {openChat,closeChat,ask,paintChat,setConfig,readStatus,chatState} from "./chat.js";
+import {PROVIDERS} from "./ai.js";
 const root=document.querySelector("#desk");
 const $=s=>document.querySelector(s);
 let pins=["SPY","NVDA","BTC"];
@@ -24,7 +27,18 @@ function navigate(page,id=state.selected){
  render();window.scrollTo(0,0);
 }
 function headerClock(){
- $("#clock").innerHTML=icon("clock",14)+" УБ <b>"+ubTime(Date.now())+"</b>";
+ const c=$("#clock");if(c)c.innerHTML=icon("clock",14)+" УБ <b>"+ubClock(Date.now())+"</b>";
+}
+// A second's new trades: rewrite only the moved values, the chart and an open hover box.
+function liveTick(ids){
+ if(!ids.length||!state.rows.length)return;
+ livePatch(state.rows,ids);
+ if(ids.includes(state.selected)){
+   refreshChart();
+   const s=$(".panel.sessions"),row=state.rows.find(r=>r.id===state.selected);
+   if(s&&row)s.outerHTML=detailSessions(row);
+ }
+ tipRefresh();
 }
 function render(){
  if(!state.rows.length)return;
@@ -76,19 +90,23 @@ function openSearch(){
  $("#find-asset").onkeydown=e=>{if(e.key==="Enter")$("#search-results button")?.click()};$("#find-asset").focus();
 }
 function settings(){
- if(STATIC){modal("AI холболт",`<p>Энэ GitHub Pages хувилбар сервергүй тул NVIDIA-гийн хэлний загварт холбогдохгүй. Туслах самбарын ханш, SPY-ийн таамгаас тоон тойм гаргана.</p><p>Хэлний загвараар хариулт авах бол dashboard-ыг компьютер дээрээ <code>node market/local.mjs</code>-ээр ажиллуулна.</p>`);return}
- const k=chatState();
- modal("AI холболт",`<div class="provider"><span class="bot-avatar">${icon("cpu")}</span><div><b>NVIDIA NIM</b><small>Nemotron 3.5 Lightning</small></div></div><p>Асуулт, самбарын ханш болон SPY-ийн тооцоог NVIDIA-д илгээж Монгол хэлээр тайлбар авна.</p>
- <form id="key-form"><label for="nim-key">NVIDIA API түлхүүр</label><input type="password" id="nim-key" placeholder="nvapi-…" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000" required>
- <small class="field-note">${k.personal?"Энэ табад түлхүүр оруулсан.":k.server?"Серверийн түлхүүр тохируулсан.":"Түлхүүрийг зөвхөн энэ таб нээлттэй хугацаанд санана."}</small><div class="modal-actions"><a href="https://build.nvidia.com/settings/api-keys" target="_blank" rel="noreferrer">Түлхүүр авах ${icon("external",13)}</a><button class="primary" type="submit">Түлхүүр ашиглах</button></div></form>
- ${k.personal?'<button class="text-btn" data-do="forget-key">Табын түлхүүрийг арилгах</button>':""}`);
+ const {cfg,server}=chatState(),c=cfg||{provider:"openai",base:PROVIDERS.openai.base,model:PROVIDERS.openai.model},p=PROVIDERS[c.provider];
+ const note=cfg?"Холбосон: "+PROVIDERS[cfg.provider].name+" · "+cfg.model+(cfg.remember?" (энэ төхөөрөмж дээр хадгалсан)":" (энэ таб хаагдтал)")+".":server?"Сервер NVIDIA түлхүүртэй. Өөр үйлчилгээ холбож болно.":"Түлхүүр зөвхөн таны хөтчид хадгалагдана.";
+ modal("AI холболт",`<p>OpenAI, Claude, Gemini, OpenRouter, Groq, DeepSeek, Mistral, Ollama, эсвэл OpenAI-тэй нийцтэй дурын API-г холбож болно. Асуулт, самбарын ханш, SPY-ийн тооцоог таны сонгосон үйлчилгээ рүү ${STATIC?"хөтчөөс шууд":"энэ компьютерийн серверээр дамжуулан"} илгээнэ.</p>
+ <form id="key-form" class="ai-form"><label for="ai-provider">Үйлчилгээ</label><select id="ai-provider">${Object.entries(PROVIDERS).map(([id,v])=>`<option value="${id}" ${id===c.provider?"selected":""}>${esc(v.name)}${STATIC&&v.serverOnly?" (зөвхөн компьютер дээр)":""}</option>`).join("")}</select>
+ <label for="ai-base">API хаяг</label><input id="ai-base" value="${esc(c.base)}" placeholder="https://…/v1" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="300">
+ <label for="ai-model">Загвар</label><input id="ai-model" value="${esc(c.model)}" placeholder="загварын нэр" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120">
+ <label for="ai-key">API түлхүүр</label><input type="password" id="ai-key" placeholder="${cfg?.key?"Хадгалсан түлхүүрээ хэвээр үлдээх бол хоосон орхино":"Түлхүүрээ буулгана"}" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="1000">
+ <label class="ai-remember"><input type="checkbox" id="ai-remember" ${cfg?.remember?"checked":""}> Энэ төхөөрөмж дээр санах</label>
+ <small class="field-note" id="ai-note">${esc(note)}</small><div class="modal-actions"><a id="ai-keys" href="${esc(p.keys||"#")}" ${p.keys?"":"hidden"} target="_blank" rel="noreferrer">Түлхүүр авах ${icon("external",13)}</a><button class="button" type="submit">Холбох</button></div></form>
+ ${cfg?'<button class="text-btn" data-do="forget-key">Холболтыг арилгах</button>':""}`);
 }
 function sources(){
  modal("Ханшийн эх сурвалж",`<div class="source-items">
  <div><b>Хувьцаа, SPY · Yahoo Finance</b><p>АНУ-ын үндсэн арилжааны өдрийн нээлт, дээд, доод, сүүлийн үнэ, хэмжээ. Өөрчлөлтийг өмнөх хаалттай харьцуулна.</p><a href="https://finance.yahoo.com/quote/SPY/history/" target="_blank" rel="noreferrer">SPY ханш ${icon("external",13)}</a></div>
  <div><b>Койн · Coinbase Exchange</b><p>USD хосын өдрийн лаа. Өдөр UTC 00:00-д эхэлнэ. Өөрчлөлт нь өмнөх UTC өдрийн хаалттай харьцуулсан дүн.</p><a href="https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles" target="_blank" rel="noreferrer">Coinbase өгөгдөл ${icon("external",13)}</a></div>
  <div><b>Валют · Frankfurter</b><p>Нэг нэгж гадаад валют хэдэн төгрөгтэй тэнцэхийг харуулна. Өдрийн лавлах ханшид биржийн нээлт байдаггүй тул өмнөх ажиглалтыг суурь болгов.</p><a href="https://frankfurter.dev/currencies/mnt/" target="_blank" rel="noreferrer">MNT ханш ${icon("external",13)}</a></div></div>
- <p class="field-note">${STATIC?"Энэ GitHub Pages хувилбарт ханшийг ойролцоогоор 10–15 минут тутам шинэчилнэ. «Хугацааны таамаг»-ийн «Одоо» горим зөвхөн компьютер дээр ажиллуулахад ажиллана.":"Самбар нээлттэй үед 5 минут тутам ханшаа шалгана."} Эх сурвалж саатвал сүүлд авсан огноотой өгөгдлийг харуулна.${state.checked?" Сүүлд шалгасан цаг (УБ) "+ubTime(state.checked)+".":""}</p>`);
+ <p class="field-note">${STATIC?"Койны ханш Coinbase-ийн шууд урсгалаар секунд тутам шинэчлэгдэнэ. Хувьцаа, SPY-ийн ханш нь хөтчөөс шууд авах нээлттэй эх сурвалжгүй тул энэ GitHub Pages хувилбарт ойролцоогоор 10 минут тутам шинэчлэгдэнэ. Секунд тутмын хувьцааны ханш болон «Хугацааны таамаг»-ийн «Одоо» горимыг dashboard-ыг компьютер дээрээ ажиллуулж ашиглана.":"Хувьцаа, SPY (Yahoo Finance, нээлтийн өмнөх болон хаалтын дараах арилжаа орно), койн (Coinbase) ханш секунд тутам шинэчлэгдэнэ. Өдрийн бүтэн лааг 5 минут тутам шалгана."} Эх сурвалж саатвал сүүлд авсан огноотой өгөгдлийг харуулна.${state.checked?" Сүүлд шалгасан цаг (УБ) "+ubTime(state.checked)+".":""}</p>`);
 }
 function info(){
  modal("SPY-ийн загварууд",`<p>Төслийн 10 загвараас 2014–2016 оны 750 өдрийн шалгалтад өсөх өдрийг бусдаас ялгах оноо (AUC) хамгийн өндөр гурвыг оруулсан.</p>
@@ -98,9 +116,8 @@ function overlay(){
  modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна.</p><ol class="steps">
  <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
  <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа сонгоно.</li>
- <li>Энэ самбар дээр өргөтгөлийн дүрсийг дарж <b>Таамаг холбох</b> товчийг сонгоно.</li>
- <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табаа нээгээд өргөтгөлөөс 5, 15, 30 минутаа сонгож <b>Эхлүүлэх</b> дарна.</li></ol>
- <p class="field-note">Тухайн табын хаяг, гарчгаар SPY-г танина. График солигдох, хугацаа дуусах эсвэл «Зогсоох» үед ажиглалт дуусна.</p>`);
+ <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ. Өөр таб дээр өргөтгөлийн дүрсийг дарвал таамгийг харж, SPY графикийг нэг товчоор нээнэ.</li></ol>
+ <p class="field-note">Өргөтгөл таамгийг энэ сайтаас (${esc(location.host)}) шууд уншдаг тул самбарыг нээлттэй байлгах, холбох шаардлагагүй. Тухайн табын хаяг, гарчгаар SPY-г танина. График солигдох, хугацаа дуусах эсвэл «Зогсоох» үед ажиглалт дуусна.</p>`);
 }
 function togglePin(id){
  state.pins=state.pins.includes(id)?state.pins.filter(k=>k!==id):[...state.pins,id];
@@ -144,12 +161,31 @@ async function start(){
    if(action==="close-modal")closeModal();
    if(action==="chat")openChat();
    if(action==="close-chat")closeChat();
-   if(action==="forget-key"){setKey("");paintChat();closeModal();toast("Табын түлхүүрийг арилгалаа.")}
+   if(action==="forget-key"){setConfig(null);paintChat();closeModal();toast("AI холболтыг арилгалаа.")}
  });
- root.addEventListener("change",e=>{if(e.target.closest("#quick")){quickChange(e.target);return}if(e.target.id==="market-sort"){state.sort=e.target.value;$("#market-table").outerHTML=marketTable(state)}});
+ // The forecast plot is redrawn often, so its hover is handled here for whatever plot is shown.
+ root.addEventListener("pointermove",e=>{
+   const p=e.target.closest?.(".q-plot");if(!p)return;
+   const r=p.getBoundingClientRect(),f=Math.max(0,Math.min(1,(e.clientX-r.left)/r.width)),c=p.querySelector(".q-cursor");
+   if(c){c.hidden=false;c.style.left=(f*100)+"%"}
+   tipMove(e,()=>plotTip(f));
+ });
+ root.addEventListener("pointerout",e=>{
+   const p=e.target.closest?.(".q-plot");if(!p||p.contains(e.relatedTarget))return;
+   const c=p.querySelector(".q-cursor");if(c)c.hidden=true;tipHide();
+ });
+ root.addEventListener("change",e=>{if(e.target.closest("#quick")){quickChange(e.target);return}
+   if(e.target.id==="ai-provider"){const p=PROVIDERS[e.target.value];$("#ai-base").value=p.base;$("#ai-model").value=p.model;const a=$("#ai-keys");a.hidden=!p.keys;a.href=p.keys||"#";return}if(e.target.id==="market-sort"){state.sort=e.target.value;$("#market-table").outerHTML=marketTable(state)}});
  root.addEventListener("submit",e=>{
    if(e.target.id==="chat-form"){e.preventDefault();ask($("#chat-q").value,state)}
-   if(e.target.id==="key-form"){e.preventDefault();const value=$("#nim-key").value.trim();if(!value)return;setKey(value);$("#nim-key").value="";closeModal();paintChat();toast("Түлхүүрийг энэ табад тохирууллаа.")}
+   if(e.target.id==="key-form"){
+     e.preventDefault();
+     const old=chatState().cfg,provider=$("#ai-provider").value;
+     // An empty key field keeps the saved key of the same service.
+     const key=$("#ai-key").value.trim()||(old?.provider===provider?old.key:"");
+     try{const c=setConfig({provider,base:$("#ai-base").value,model:$("#ai-model").value,key,remember:$("#ai-remember").checked});closeModal();paintChat();toast("AI холбогдлоо: "+PROVIDERS[c.provider].name+" · "+c.model)}
+     catch(err){const n=$("#ai-note");n.textContent=err.message;n.classList.add("error")}
+   }
  });
  window.addEventListener("popstate",()=>{readUrl();render()});
  document.addEventListener("keydown",e=>{
@@ -157,7 +193,8 @@ async function start(){
    if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!$("#desk-dialog").open&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)){e.preventDefault();openSearch()}
  });
  readStatus().then(paintChat);refresh(false);
- setInterval(headerClock,30000);
+ setInterval(headerClock,1000);
+ startLive(state,liveTick);
  setInterval(()=>{if(!document.hidden)refresh(false)},300000);
 }
 start();

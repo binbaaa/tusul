@@ -1,13 +1,46 @@
-import {icon,num,price,precision,shortDate} from "./view.js";
-let observer;
+import {icon,num,price,precision,shortDate,percent,ubClock} from "./view.js";
+import {tipMove,tipAt,tipHide} from "./tip.js";
+let observer,redraw=null;
+const WEEK=["Ням","Даваа","Мягмар","Лхагва","Пүрэв","Баасан","Бямба"];
+const nyZone=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",timeZoneName:"shortOffset"});
+const ubDay=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Ulaanbaatar"});
+const hm=h=>String(Math.floor(h)).padStart(2,"0")+":"+String(Math.round(h%1*60)).padStart(2,"0");
+const compact=v=>v>=1e9?(v/1e9).toFixed(2)+"B":v>=1e6?(v/1e6).toFixed(1)+"M":v>=1e3?(v/1e3).toFixed(1)+"K":String(Math.round(v));
+// The hours one daily bar covers, in Ulaanbaatar time (UTC+8, no daylight saving).
+function sessionText(row,day){
+  if(row.kind==="fx")return "Тухайн өдрийн лавлах ханш (Frankfurter)";
+  if(row.kind==="coin")return "UTC өдөр: УБ "+shortDate(day)+" 08:00 – дараа өдрийн 08:00";
+  // US regular session, 09:30–16:00 New York time (UTC−4 in summer, UTC−5 in winter).
+  const off=Number(nyZone.formatToParts(new Date(day+"T16:00:00Z")).find(p=>p.type==="timeZoneName")?.value.replace("GMT",""))||-5;
+  return "АНУ-ын арилжаа: NY 09:30–16:00 · УБ "+hm(9.5-off+8)+"–дараа өдрийн "+hm(16-off+8-24);
+}
+function ago(day){
+  const days=Math.round((Date.parse(ubDay.format(new Date()))-Date.parse(day))/86400000);
+  return days<=0?"Өнөөдөр":days===1?"Өчигдөр":days+" хоногийн өмнө";
+}
+// Hover details for the bar at view[i].
+function barTip(row,view,i){
+  const b=view[i];if(!b)return null;
+  const at=row.bars.indexOf(b),prev=at>0?row.bars[at-1]:null,current=at===row.bars.length-1&&row.live;
+  const p=v=>num(v,precision(row)),ch=prev?(b[4]/prev[4]-1)*100:null;
+  const values=row.kind==="fx"?`<span>Лавлах ханш</span><b>${price(row,b[4])}</b>`:
+    `<span>Нээлт</span><b>${p(b[1])}</b><span>Дээд</span><b>${p(b[2])}</b><span>Доод</span><b>${p(b[3])}</b><span>${current?"Сүүлийн үнэ":"Хаалт"}</span><b>${p(b[4])}</b>${b[5]?`<span>Хэмжээ</span><b>${compact(b[5])}</b>`:""}`;
+  return `<b class="tip-date">${shortDate(b[0])} · ${WEEK[new Date(b[0]+"T12:00:00Z").getUTCDay()]}</b><span class="tip-session">${sessionText(row,b[0])}</span><div class="tip-grid">${values}</div>`+
+    (ch===null?"":`<span class="tip-change ${ch>0?"positive":ch<0?"negative":"neutral"}">Өмнөх ажиглалтаас ${percent(ch)}</span>`)+
+    `<small>${current?"Одоо явагдаж буй · сүүлийн арилжаа УБ "+ubClock(row.live.time):ago(b[0])}</small>`;
+}
+// Live prices: draw the bound chart again with the moved last bar.
+export function refreshChart(){redraw?.()}
 function bindChart(box,row,range,style,detail){
   observer?.disconnect();
-  if(!box)return;
-  const bars=row.bars;
-  const end=new Date(bars.at(-1)[0]+"T12:00:00Z");
-  const from=new Date(end);
-  from.setUTCMonth(from.getUTCMonth()-Number(range||1));
-  const view=range==="all"?bars:bars.filter(b=>b[0]>=from.toISOString().slice(0,10));
+  if(!box){redraw=null;return}
+  // A live trade can move the last bar or start a new one, so the range is cut again on every draw.
+  const slice=()=>{
+    const bars=row.bars,end=new Date(bars.at(-1)[0]+"T12:00:00Z"),from=new Date(end);
+    from.setUTCMonth(from.getUTCMonth()-Number(range||1));
+    return range==="all"?bars:bars.filter(b=>b[0]>=from.toISOString().slice(0,10));
+  };
+  let view=slice();
   const isLine=style==="line"||row.kind==="fx";
   const vol=row.kind!=="fx";
   const info=box.parentElement.querySelector(".chart-readout");
@@ -18,6 +51,8 @@ function bindChart(box,row,range,style,detail){
     info.innerHTML=`<span>${shortDate(bar[0])}</span>${[[1,"Нээлт"],[2,"Дээд"],[3,"Доод"],[4,"Хаалт"]].map(([i,title])=>`<span>${title} <b>${num(bar[i],precision(row))}</b></span>`).join("")}`;
   }
   function draw(){
+    view=slice();
+    if(inspect!==null)inspect=Math.min(inspect,view.length-1);
     const w=Math.max(230,Math.round(box.clientWidth)), h=detail?300:200;
     const right=w<430?64:70, left=6, top=12, axis=h-24, bottom=axis-(vol?37:8);
     const low=Math.min(...view.map(b=>isLine?b[4]:b[3])), high=Math.max(...view.map(b=>isLine?b[4]:b[2]));
@@ -70,14 +105,17 @@ function bindChart(box,row,range,style,detail){
     if(!geometry)return;
     const local=e.clientX-box.getBoundingClientRect().left;
     inspect=Math.max(0,Math.min(view.length-1,Math.floor((local-geometry.left)/geometry.step)));highlight(inspect);
+    tipMove(e,()=>inspect===null?null:barTip(row,view,inspect));
   };
-  box.onpointerleave=()=>{inspect=null;highlight(null)};
+  box.onpointerleave=()=>{inspect=null;highlight(null);tipHide()};
+  box.onblur=tipHide;
   box.onkeydown=e=>{
     if(!["ArrowLeft","ArrowRight","Home","End"].includes(e.key))return;
     e.preventDefault();
     inspect=e.key==="Home"?0:e.key==="End"?view.length-1:Math.max(0,Math.min(view.length-1,(inspect??view.length-1)+(e.key==="ArrowLeft"?-1:1)));
-    highlight(inspect);
+    highlight(inspect);tipAt(box,()=>inspect===null?null:barTip(row,view,inspect));
   };
+  tipHide();redraw=draw;
   draw();
   observer=new ResizeObserver(draw);observer.observe(box);
 }

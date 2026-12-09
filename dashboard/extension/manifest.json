@@ -1,13 +1,18 @@
 {
   "manifest_version": 3,
   "name": "Талбар · SPY",
-  "version": "1.0.0",
-  "description": "Сонгосон SPY графикийн буланд гурван загварын магадлалыг хугацаатай харуулна.",
+  "version": "1.1.0",
+  "description": "Yahoo Finance, TradingView-ийн SPY графикийн буланд гурван загварын 5 өдрийн магадлалыг шууд харуулна.",
   "permissions": [
     "activeTab",
     "scripting",
     "storage",
     "alarms"
+  ],
+  "host_permissions": [
+    "https://binbaaa.github.io/*",
+    "https://finance.yahoo.com/*",
+    "https://*.tradingview.com/*"
   ],
   "action": {
     "default_title": "Талбар · SPY таамаг",

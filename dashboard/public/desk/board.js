@@ -1,6 +1,6 @@
 import {quickPanel} from "./horizon.js";
 import {at} from "./site.js";
-import {icon,esc,last,previous,delta,num,price,percent,sign,badge,ticker,typeName,mark,shortDate,ubTime,groupLabel,comparison,isOld,spark} from "./view.js";
+import {icon,esc,last,previous,delta,num,price,percent,sign,badge,ticker,typeName,mark,shortDate,ubTime,groupLabel,comparison,isOld,spark,liveTag} from "./view.js";
 function frame(){
   return `<div class="layout"><aside class="rail" id="rail">
     <a href="${at("")}" class="brand" data-page="overview" aria-label="Талбарын нүүр"><img src="${at("desk/favicon.svg")}" width="37" height="37" alt=""><strong>Talbar<span>.</span></strong></a>
@@ -19,13 +19,13 @@ function frame(){
 }
 function watchList(state){
   const list=state.pins.map(id=>state.rows.find(r=>r.id===id)).filter(Boolean);
-  return list.length?list.map(r=>`<button class="watch-item" data-detail="${r.id}">${mark(r,true)}<b>${ticker(r)}</b><span class="${sign(delta(r))}">${percent(delta(r))}</span></button>`).join(""):`<p class="watch-empty">Хүснэгтийн одон дээр дарж хөрөнгө нэмнэ.</p>`;
+  return list.length?list.map(r=>`<button class="watch-item" data-detail="${r.id}">${mark(r,true)}<b>${ticker(r)}</b><span class="${sign(delta(r))}" data-live="${r.id}|pct">${percent(delta(r))}</span></button>`).join(""):`<p class="watch-empty">Хүснэгтийн одон дээр дарж хөрөнгө нэмнэ.</p>`;
 }
 function tile(r,selected){
  const b=last(r),change=delta(r);
  return `<button class="quote-card ${selected===r.id?"chosen":""}" data-chart="${r.id}" aria-pressed="${selected===r.id}" title="${esc(r.name)} · ${shortDate(b[0])}"><span class="quote-head">${mark(r,true)}<b>${ticker(r)}</b><span class="type">${typeName[r.kind]}</span></span>
- <span class="quote-mid"><strong>${price(r)}</strong></span><span class="quote-low">${badge(change)}${spark(r,true)}</span>
- <span class="quote-open">${groupLabel(r)} <b>${price(r,comparison(r))}</b></span></button>`;
+ <span class="quote-mid"><strong data-live="${r.id}|price">${price(r)}</strong></span><span class="quote-low">${badge(change,r.id)}${spark(r,true,true)}</span>
+ <span class="quote-open">${groupLabel(r)} <b data-live="${r.id}|cmp">${price(r,comparison(r))}</b></span></button>`;
 }
 function titlebar(state,detail){
  const archived=state.rows.filter(r=>r.archived || isOld(r)).length;
@@ -35,11 +35,11 @@ function titlebar(state,detail){
 function plotCard(r,state,detail){
  const line=state.style==="line"||r.kind==="fx",d=delta(r);
  return `<section class="panel plot"><div class="panel-cap"><h2>${icon("activity",18)}Үнийн график</h2>${detail?`<button class="text-btn" data-pin="${r.id}">${icon("star",15)} ${state.pins.includes(r.id)?"Жагсаалтаас хасах":"Ажиглах"}</button>`:`<button class="icon-button" data-detail="${r.id}" title="Дэлгэрэнгүй шинжилгээ" aria-label="Дэлгэрэнгүй шинжилгээ">${icon("expand",16)}</button>`}</div>
- <div class="plot-summary"><div class="plot-asset">${mark(r)}<div><strong>${ticker(r)}</strong><small>${esc(r.name)} · ${r.venue}</small></div></div><div class="plot-value"><b>${price(r)}</b>${badge(d)}</div></div>
+ <div class="plot-summary"><div class="plot-asset">${mark(r)}<div><strong>${ticker(r)}</strong><small>${esc(r.name)} · ${r.venue}</small></div></div><div class="plot-value"><b data-live="${r.id}|price">${price(r)}</b>${badge(d,r.id)}</div></div>
  <div class="plot-tools"><span class="period">${["1","3","all"].map((t,i)=>`<button ${state.range===t?'class="active"':""} data-range="${t}" aria-pressed="${state.range===t}">${["1 сар","3 сар","Бүгд"][i]}</button>`).join("")}</span>
  <span class="style-switch"><button class="${line?"on":""}" data-style="line" title="Шугаман график" aria-label="Шугаман график" aria-pressed="${line}">${icon("line",15)}</button>${r.kind!=="fx"?`<button class="${!line?"on":""}" data-style="candle" title="Лаан график" aria-label="Лаан график" aria-pressed="${!line}">${icon("candles",15)}</button>`:""}</span></div>
  <div class="chart-readout"></div><div id="chartbox" class="chartbox" tabindex="0" aria-label="Ханшийн график. Өдрөөр харахад сумтай товч дарна."></div>
- <div class="plot-foot"><span><i class="unit-dot"></i>${r.kind==="fx"?"Өдрийн лавлах ханш · MNT":"Өдрийн ханш · USD"}</span><span>${r.archived?"Хадгалсан · ":""}${r.source} · ${shortDate(last(r)[0])}</span></div></section>`;
+ <div class="plot-foot"><span><i class="unit-dot"></i>${r.kind==="fx"?"Өдрийн лавлах ханш · MNT":"Өдрийн ханш · USD"}</span><span class="live-tag" data-live="${r.id}|tag">${liveTag(r)}</span><span>${r.archived?"Хадгалсан · ":""}${r.source} · ${shortDate(last(r)[0])}</span></div></section>`;
 }
 function fxPanel(rows){
  return `<section class="panel fx-panel"><div class="panel-cap"><h2>${icon("currency",18)}Валютын ханш</h2><span class="unit-chip">MNT ₮</span></div><div class="fx-label"><span>1 нэгж валют</span><span>Ханш / өөрчлөлт</span></div><div class="fx-list">${rows.filter(r=>r.kind==="fx").map(r=>`<button class="fx-row" data-detail="${r.id}"><span class="fx-left">${mark(r,true)}<span><b>${r.id}</b><small>${esc(r.name)}</small></span></span><span class="fx-right"><b>${price(r)}</b><small class="${sign(delta(r))}">${percent(delta(r))}</small></span></button>`).join("")}</div><div class="fx-foot">${icon("info",13)}Өмнөх лавлах ханштай харьцуулсан.</div></section>`;
@@ -53,7 +53,7 @@ function marketTable(state){
  return `<section class="panel instruments" id="market-table"><div class="panel-cap"><h2>${icon("overview",18)}Хөрөнгийн жагсаалт <span class="count">${rows.length}</span></h2><label class="sort">${icon("sort",14)}<select id="market-sort" aria-label="Жагсаалт эрэмбэлэх"><option value="default" ${state.sort==="default"?"selected":""}>Үндсэн дараалал</option><option value="up" ${state.sort==="up"?"selected":""}>Өсөлтөөр</option><option value="down" ${state.sort==="down"?"selected":""}>Уналтаар</option></select></label></div>
  <div class="filters">${Object.entries(filters).map(([key,name])=>`<button data-filter="${key}" class="${state.filter===key?"active":""}" aria-pressed="${state.filter===key}">${name}</button>`).join("")}</div><div class="table-scroll"><table><thead><tr><th aria-label="Ажиглах"></th><th>Хөрөнгө</th><th>Сүүлийн үнэ</th><th>Нээлт / өмнөх ханш</th><th>Өөрчлөлт</th><th>24 ажиглалт</th><th>Огноо</th></tr></thead><tbody>${rows.map(r=>`<tr><td><button class="icon-button pin ${state.pins.includes(r.id)?"pinned":""}" data-pin="${r.id}" aria-label="${r.id} ажиглах жагсаалтыг өөрчлөх" aria-pressed="${state.pins.includes(r.id)}">${icon("star",15)}</button></td>
  <td><button class="row-asset" data-detail="${r.id}">${mark(r,true)}<span><b>${ticker(r)}</b><small>${esc(r.name)}</small></span></button></td>
- <td class="num">${price(r)}</td><td class="muted num" title="${groupLabel(r)}">${price(r,comparison(r))}</td><td>${badge(delta(r))}</td><td>${spark(r)}</td><td class="date-cell">${shortDate(last(r)[0])}${r.archived?" · хадг.":""}</td></tr>`).join("")}</tbody></table></div>${rows.length?"":'<p class="empty">Одон дээр дарж ажиглах хөрөнгөө нэмээрэй.</p>'}</section>`;
+ <td class="num" data-live="${r.id}|price">${price(r)}</td><td class="muted num" title="${groupLabel(r)}" data-live="${r.id}|cmp">${price(r,comparison(r))}</td><td>${badge(delta(r),r.id)}</td><td>${spark(r,false,true)}</td><td class="date-cell" data-live="${r.id}|date">${shortDate(last(r)[0])}${r.archived?" · хадг.":""}</td></tr>`).join("")}</tbody></table></div>${rows.length?"":'<p class="empty">Одон дээр дарж ажиглах хөрөнгөө нэмээрэй.</p>'}</section>`;
 }
 function modelPanel(r,state){
  const f=state.forecast;
@@ -67,8 +67,8 @@ function modelPanel(r,state){
 function detailStats(r){
  const b=last(r),p=previous(r);
  const fields=r.kind==="fx"?[["Лавлах ханш",price(r)],["Өмнөх ханш",price(r,p[4])],["Өөрчлөлт",percent(delta(r))],["Ханшийн огноо",shortDate(b[0])]]:
- [["Нээлтийн үнэ",price(r,b[1])],["Өдрийн дээд",price(r,b[2])],["Өдрийн доод",price(r,b[3])],["Өмнөх хаалт",price(r,p[4])]];
- return `<section class="detail-stats">${fields.map(([label,v])=>`<div><span>${label}</span><strong>${v}</strong></div>`).join("")}</section>`;
+ [["Нээлтийн үнэ",price(r,b[1]),"open"],["Өдрийн дээд",price(r,b[2]),"high"],["Өдрийн доод",price(r,b[3]),"low"],["Өмнөх хаалт",price(r,p[4]),"prev"]];
+ return `<section class="detail-stats">${fields.map(([label,v,key])=>`<div><span>${label}</span><strong${key?` data-live="${r.id}|${key}"`:""}>${v}</strong></div>`).join("")}</section>`;
 }
 function detailSessions(r){
  const fx=r.kind==="fx";
@@ -81,4 +81,4 @@ function body(state){
  <div class="middle">${plotCard(r,state,false)}${fxPanel(state.rows)}</div>`+marketTable(state);
 }
 
-export {frame,watchList,marketTable,modelPanel,body};
+export {frame,watchList,marketTable,modelPanel,body,detailSessions};

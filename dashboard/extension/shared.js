@@ -1,4 +1,9 @@
 globalThis.TalbarTools={
+ // The published Талбар dashboard: its forecast is refreshed every 10 minutes by GitHub Actions.
+ FEED:"https://binbaaa.github.io/tusul/api/market.json",
+ CHART:"https://finance.yahoo.com/quote/SPY/chart/",
+ // Minutes a display lasts; 0 means until the tab is closed.
+ DURATIONS:[0,5,15,30,60],
  isSpy(url,title=""){
    let u;try{u=new URL(url)}catch{return false}
    if(u.protocol!=="https:")return false;
@@ -15,4 +20,3 @@ globalThis.TalbarTools={
    return {symbol:"SPY",horizon:5,asOf:f.asOf,models:models.map(({name,up})=>({name,up}))};
  }
 };
-

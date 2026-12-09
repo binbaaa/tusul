@@ -53,10 +53,27 @@ async function loadBars(res){
 }
 
 /* ---------- shared view ---------- */
+let plotted=null;
+const WEEK=["Ням","Даваа","Мягмар","Лхагва","Пүрэв","Баасан","Бямба"];
+const weekday=(ms,zone)=>{const p=parts(ms,zone);return WEEK[new Date(Date.UTC(+p.year,p.month-1,+p.day)).getUTCDay()]};
+// Hover details for the point at fraction f (0–1) across the forecast plot.
+function plotTip(f){
+ if(!plotted)return null;
+ const {recent,points,step}=plotted,n=points.length-1,i=Math.max(0,Math.min(n,Math.round(f*n)));
+ const t=points[i][0],s=recent[i];
+ const when=step>=86400?`${stamp(t,{zone:"America/New_York",time:false})} · ${weekday(t,"America/New_York")} (NY арилжааны өдөр)`:
+   `${stamp(t,{sec:step<60})} · ${weekday(t,"Asia/Ulaanbaatar")} (УБ)`;
+ const ny=step<86400?`<span class="tip-session">Нью-Йорк: ${stamp(t,{zone:"America/New_York",sec:step<60})}</span>`:"";
+ if(!s)return `<b class="tip-date">${when}</b>${ny}<div class="tip-grid"><span>Сүүлийн алхмын үнэ</span><b>${money(points[i][1])}</b></div><small>Хамгийн сүүлийн ажиглалт</small>`;
+ const real=s.y===undefined?"Хүлээж байна…":s.failed?"Ханш ирсэнгүй":money(s.next)+" ("+signed(change(s.price,s.next))+")";
+ const verdict=s.hit===true?'<b class="q-ok">✓ Зөв</b>':s.hit===false?'<b class="q-bad">✗ Буруу</b>':'<span class="neutral">—</span>';
+ return `<b class="tip-date">${when}</b>${ny}<div class="tip-grid"><span>Үнэ</span><b>${money(s.price)}</b><span>Өсөх магадлал</span><b>${pct(s.p)}</b><span>Таамаг</span><b>${s.p>=0.5?'<span class="positive">▲ Өснө</span>':'<span class="negative">▼ Буурна / хэвээр</span>'}</b><span>Дараагийн үнэ</span><b>${real}</b><span>Үр дүн</span>${verdict}</div><small>Алхмын төгсгөл: ${stepTime(s.end,step)}</small>`;
+}
 function plot(steps,step){
  const recent=steps.filter(s=>s.end).slice(-CHART_STEPS);
- if(recent.length<2)return `<div class="q-chart q-wait">${icon("activity",18)} График гарахад дор хаяж хоёр алхам хэрэгтэй.</div>`;
+ if(recent.length<2){plotted=null;return `<div class="q-chart q-wait">${icon("activity",18)} График гарахад дор хаяж хоёр алхам хэрэгтэй.</div>`}
  const points=[...recent.map(s=>[s.t,s.price]),[recent.at(-1).end,recent.at(-1).next]];
+ plotted={recent,points,step};
  const ps=points.map(p=>p[1]);
  let lo=Math.min(...ps),hi=Math.max(...ps);if(hi===lo){hi+=0.05;lo-=0.05}
  // Steps are spaced evenly (trading time), so nights and weekends do not stretch the chart.
@@ -65,7 +82,7 @@ function plot(steps,step){
  const up=ps.at(-1)>=ps[0]?"rise":"fall";
  const strip=recent.map((s,i)=>`<rect x="${X(i)}" y="0" width="${(1000/n+0.3).toFixed(2)}" height="10" class="${s.hit===true?"hit":s.hit===false?"miss":"flat"}"/>`).join("");
  const more=steps.length>CHART_STEPS?` · сүүлийн ${CHART_STEPS} алхам`:"";
- return `<div class="q-chart"><div class="q-y"><span>${money(hi)}</span><span>${money(lo)}</span></div><div class="q-plot">
+ return `<div class="q-chart"><div class="q-y"><span>${money(hi)}</span><span>${money(lo)}</span></div><div class="q-plot"><i class="q-cursor" hidden></i>
  <svg class="q-line ${up}" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true"><path d="${line} L1000 180 L0 180 Z" fill="currentColor" opacity=".08"/><path d="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
  <svg class="q-strip" viewBox="0 0 1000 10" preserveAspectRatio="none" aria-hidden="true">${strip}</svg>
  <div class="q-x"><span>${stepTime(points[0][0],step)}</span><span class="q-legend"><i class="hit"></i>Зөв <i class="miss"></i>Буруу <i class="flat"></i>Хэвээр${more}</span><span>${stepTime(points.at(-1)[0],step)}</span></div></div></div>`;
@@ -315,4 +332,4 @@ function quickChange(t){
  }
 }
 const quickRunning=()=>Object.values(q.runs).some(r=>r?.running);
-export {quickPanel,quickClick,quickChange,quickRunning,tickClock};
+export {quickPanel,quickClick,quickChange,quickRunning,tickClock,plotTip};
