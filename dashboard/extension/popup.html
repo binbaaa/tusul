@@ -5,11 +5,11 @@
 .live{border-top:1px solid #2f4049;margin-top:6px;padding-top:8px}.live h2{font-size:14px;margin:0 0 2px}.pair{display:flex;gap:6px}.pair label{flex:1;font-size:11px;margin:0}.pair input{display:block;width:100%;margin:2px 0 7px;font:inherit;text-align:center;padding:7px 4px;border:1px solid #40544b;border-radius:7px;background:#1b2831;color:white;min-width:0}</style>
 <h1>Талбар · SPY</h1><p id="lead">Таамгийг уншиж байна…</p>
 <div class="card" id="card" hidden><header><b>5 арилжааны өдөр</b><span id="asof"></span></header><div class="hint">Загвар · Өсөх / Буурах буюу хэвээр</div><div id="models"></div></div>
-<div id="controls" hidden><label for="duration">Графикт харуулах хугацаа</label><select id="duration"><option value="0">Таб хаах хүртэл</option><option value="5">5 минут</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">1 цаг</option></select><button id="start">Графикт харуулах</button><button class="stop" id="stop" hidden>Графикаас хаах</button></div>
+<div id="controls" hidden><label for="duration">Графикт харуулах хугацаа</label><select id="duration"><option value="0">Таб хаах хүртэл</option><option value="5">5 минут</option><option value="15">15 минут</option><option value="30">30 минут</option><option value="60">1 цаг</option></select><button id="start">Графикт харуулах</button><button class="stop" id="stop" hidden>Унтраах</button></div>
 <button class="quiet" id="dash" hidden>Талбар самбарыг нээх</button><button id="open" hidden>Yahoo-ийн SPY графикийг нээх</button>
 <button class="quiet" id="link" hidden>Энэ самбарын таамгийг ашиглах</button>
-<div class="live"><h2>Одоо · хугацааны таамаг</h2><p class="hint">Талбар самбарын «Одоо» тооцоог эхлүүлнэ (самбар хаалттай бол арын табд нээгдэнэ). Үр дүн нь SPY графикийн буланд харагдана.</p>
+<div class="live"><h2>Одоо · хугацааны таамаг</h2><p class="hint">Өргөтгөл болон Талбар самбарын «Одоо» хамт асаж, хамт унтарна. Самбар хаалттай бол арын табд нээгдэнэ. Үр дүн SPY графикийн буланд харагдана.</p>
 <label>Хэдий хугацааг таамаглах вэ?</label><div class="pair"><label>Цаг<input id="h" type="number" min="0" max="24" value="0" inputmode="numeric"></label><label>Минут<input id="m" type="number" min="0" max="59" value="0" inputmode="numeric"></label><label>Секунд<input id="s" type="number" min="0" max="59" value="5" inputmode="numeric"></label></div>
-<button id="live">Таамаглаж эхлүүлэх</button><button class="stop" id="live-stop" hidden>Таамгийг зогсоох</button></div>
+<button id="live">Таамаглаж эхлүүлэх</button><button class="stop" id="live-stop" hidden>Унтраах</button></div>
 <label class="check" id="auto-row"><input type="checkbox" id="auto"> SPY график нээгдэхэд автоматаар харуулах</label>
 <small id="status" role="status"></small><script src="shared.js"></script><script src="popup.js"></script></html>

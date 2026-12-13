@@ -47,7 +47,7 @@
    return {step:s};
  }
  function setForm(step){
-   if(!ui||snap?.running)return;
+   if(!ui)return;
    const [h,m,s]=hms(step);$("#h").value=h;$("#m").value=m;$("#s").value=s;
  }
  async function command(action,step){
@@ -62,10 +62,10 @@
  function paintLive(){
    if(!ui)return;
    const r=snap,on=!!r?.running;
-   for(const id of ["#h","#m","#s"])$(id).disabled=on||sending;
-   const go=$("#go");go.disabled=sending;go.textContent=sending?"Самбартай холбогдож байна…":on?"Зогсоох":r?"Дахин эхлүүлэх":"Эхлүүлэх";go.className=on?"off":"";
+   for(const id of ["#h","#m","#s"])$(id).disabled=sending;
+   const go=$("#go");go.disabled=sending;go.textContent=sending?"Самбартай холбогдож байна…":on?"Хугацааг солих":"Эхлүүлэх";
    $(".lout").hidden=!r;
-   $(".lfrom").textContent=closed?"Талбар самбарын таб хаагдсан. Эхлүүлэх дарахад дахин нээгдэнэ.":r?"Талбар самбарын тооцоо":"Эхлүүлэх дарахад Талбар самбар (хаалттай бол арын табд нээгдэнэ) тооцож эхэлж, үр дүн энд гарна.";
+   $(".lfrom").textContent=on?"Талбар самбарын «Одоо»-той холбоотой: аль нэгийг унтраахад хоёулаа унтарна.":"Талбар самбарын «Одоо»-г асааж байна (хаалттай бол арын табд нээгдэнэ)…";
    if(!r)return;
    const st=r.stats,cur=r.pending,last=r.last;
    $(".state").textContent=r.state?MARKET[r.state]:"";$(".state").dataset.s=r.state||"";
@@ -92,12 +92,11 @@
    if(left<=0&&!kicking){kicking=true;chrome.runtime.sendMessage({kind:"live-kick",token}).catch(()=>{}).finally(()=>setTimeout(()=>{kicking=false},1500))}
  }
  let kicking=false;
- // Pressing Эхлүүлэх once is remembered: the next SPY chart starts the dashboard's run by itself.
+ // The extension turns the dashboard's run on by itself when this box appears (background.js); the box
+ // only shows the step and lets it be changed.
  async function applyPrefs(){
-   const {liveOn=false,liveStep=5}=await prefs.get(["liveOn","liveStep"]);
-   if(!ui)return;
-   setForm(liveStep);
-   if(liveOn&&!(snap?.running&&snap.step===liveStep))command("start",liveStep);
+   const {liveStep=5}=await prefs.get("liveStep");
+   if(ui)setForm(snap?.running?snap.step:liveStep);
  }
 
  const CSS='*{box-sizing:border-box}section{background:#121c26;color:#eef5f1;border:1px solid #557260;border-radius:12px;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:14px;font:13px/1.5 system-ui;box-shadow:0 10px 28px #0007}header,footer,p{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}h2{font:bold 16px system-ui;margin:0}.date,small{color:#b0c2ce;font-size:11px}small{display:block;margin:8px 0 5px}p{padding:5px 0;border-bottom:1px solid #2b3841}p span{color:#aff0c9;font-variant-numeric:tabular-nums}footer{margin-top:9px}button{font:600 12px system-ui;background:#adf0c7;color:#17261b;border:0;border-radius:5px;padding:6px 10px;cursor:pointer}button.off{background:#35313b;color:#ffd0d5}button.quiet{background:#1b2831;color:#cfe9da;border:1px solid #40544b}'+
@@ -114,17 +113,17 @@
    <div class="live"><div class="lhead"><b>Одоо · хугацааны таамаг</b><span class="state"></span></div>
    <form><label>Хэдий хугацааг таамаглах вэ?</label><div class="row"><label class="f">Цаг<input id="h" type="number" min="0" max="24" value="0" inputmode="numeric"></label><label class="f">Минут<input id="m" type="number" min="0" max="59" value="0" inputmode="numeric"></label><label class="f">Секунд<input id="s" type="number" min="0" max="59" value="5" inputmode="numeric"></label></div><button id="go" type="submit">Эхлүүлэх</button><div class="err" role="alert"></div><div class="lfrom"></div></form>
    <div class="lout" hidden><div class="lp"><span class="lq"></span><b class="lpv"></b></div><div class="track"><i></i></div><div class="lsub"><span></span><b class="due" hidden></b></div><div class="lastline"></div><div class="lstats"></div><div class="strip"></div><div class="lsrc"></div><div class="lnote"></div></div></div>
-   <footer><span class="timer"></span><button type="button" class="quiet" id="close">Хаах</button></footer></section>`;
+   <footer><span class="timer"></span><button type="button" class="quiet" id="close" title="Өргөтгөл болон самбарын «Одоо»-г хамт унтраана">Унтраах</button></footer></section>`;
    // Keys typed in the box stay in the box (chart sites open their own search on typing).
    for(const type of ["keydown","keyup","keypress"])host.addEventListener(type,e=>e.stopPropagation());
    document.documentElement.append(host);
    $("#close").onclick=()=>stop(true,true);
    $("form").onsubmit=async e=>{
      e.preventDefault();$(".err").textContent="";
-     if(snap?.running){await prefs.set({liveOn:false});command("stop");return}
      const t=typed();
      if(t.error){$(".err").textContent=t.error;return}
-     await prefs.set({liveStep:t.step,liveOn:true});
+     if(snap?.running&&snap.step===t.step){$(".err").textContent="Энэ хугацаагаар аль хэдийн тооцож байна.";return}
+     await prefs.set({liveStep:t.step});
      command("start",t.step);
    };
    paint(m.forecast,m.cached);snap=m.snap??null;paintLive();
@@ -152,7 +151,7 @@
    if(m.kind==="overlay-start")reply({ok:start(m)});
    if(m.kind==="overlay-stop" && token===m.token){stop();reply({ok:true})}
    if(m.kind==="overlay-ping")reply({ok:!!token&&token===m.token});
-   if(m.kind==="live-snap"&&token&&token===m.token){snap=m.snap;closed=!!m.closed;paintLive()}
+   if(m.kind==="live-snap"&&token&&token===m.token){const first=!snap?.running&&m.snap?.running;snap=m.snap;paintLive();if(first)setForm(snap.step)}
  });
 
 })();

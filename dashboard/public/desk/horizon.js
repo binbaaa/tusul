@@ -153,7 +153,7 @@ function liveFields(on){
  <small id="q-lhint">${t.error?`<span class="negative">${esc(t.error)}</span>`:"Нэг алхам: "+span(t.step)}</small></div>`;
 }
 function liveNote(){
- return `<b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Талбарын өргөтгөл суусан бол Yahoo-ийн бодит цагийн ханшийг өргөтгөлөөр авна.":""}${ext.on?" Энэ тооцоо Талбарын өргөтгөлөөр SPY-ийн график дээр давхар харагдана.":""}`;
+ return `<b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Талбарын өргөтгөл суусан бол Yahoo-ийн бодит цагийн ханшийг өргөтгөлөөр авна.":""}${ext.on?" <b>Талбарын өргөтгөлтэй холбоотой:</b> энд эсвэл өргөтгөл дээр асаахад хоёулаа асаж (тооцоо SPY-ийн графикийн буланд харагдана), унтраахад хоёулаа унтарна.":""}`;
 }
 function liveControls(){
  const r=q.runs.live,on=r?.running;
@@ -405,7 +405,7 @@ function paintOut(){const out=document.getElementById("q-out");if(out)out.innerH
 function quickClick(el){
  const a=el.dataset.q;
  if(a==="mode-live"&&q.mode!=="live"){stopAll();q.mode="live";paintAll()}
- if(a==="mode-past"&&q.mode!=="past"){stopAll();q.mode="past";paintAll()}
+ if(a==="mode-past"&&q.mode!=="past"){const was=q.runs.live?.running;stopAll();q.mode="past";paintAll();if(was)publish()}
  if(a==="live-start")liveStart();
  if(a==="past-start")pastStart();
  if(a==="past-resume"){const r=q.runs.past;if(r&&!r.done&&r.segs)pastPlay(r,Symbol())}

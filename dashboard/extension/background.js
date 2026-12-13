@@ -49,20 +49,52 @@ async function command(action,step){
  await toDashboard({kind:"dash-cmd",action,step},action==="start");
  return {ok:true};
 }
+/* The extension and the dashboard's «Одоо» are one switch: turning either on turns both on, turning either
+   off turns both off. "On" for the extension is its box showing on a SPY chart. */
+async function linkedStart(){const {liveStep=5}=await prefs.get("liveStep");return command("start",liveStep)}
+// The box on a SPY chart: the active SPY tab, any SPY tab, or a new Yahoo SPY chart opened behind.
+async function showOnChart(){
+ const {minutes}=await settings();
+ const tabs=(await chrome.tabs.query({})).filter(t=>TalbarTools.isSpy(t.url,t.title));
+ const tab=tabs.find(t=>t.active)||tabs[0];
+ if(tab){await dismiss(tab.id,false);await begin(tab,minutes);return}
+ const opened=await chrome.tabs.create({url:TalbarTools.CHART,active:false});
+ await store.set({opened:opened.id});
+}
+async function turnOff(session,byUser=false){
+ await stop(session,byUser);
+ await toDashboard({kind:"dash-cmd",action:"stop"},false).catch(()=>{});
+}
 async function fromDashboard(m,sender){
  const id=sender.tab.id,origin=new URL(sender.url||sender.tab.url).origin;
  if(m.kind==="dash-quote")return {ok:true,...await yahooQuote()};
  if(m.kind==="dash-hello"){
+   const {dash,session,source}=await store.get(["dash","session","source"]);
+   // Another dashboard tab already carries the run: leave it in charge.
+   const other=dash?.id&&dash.id!==id&&await chrome.tabs.get(dash.id).then(()=>true,()=>false);
+   if(other)return {ok:true};
    await store.set({dash:{id}});
    // Its three-model forecast is used too (it is the same one the dashboard shows).
-   const {source}=await store.get("source");
    if(source?.id!==id)await store.set({source:{id,origin}});
+   const asked=waiting.has(id);
    waiting.get(id)?.();waiting.delete(id);
+   // A reloaded dashboard has lost its run: while the extension is on, start it again.
+   if(!asked&&session&&await showing(session)){const {liveStep=5}=await prefs.get("liveStep");await toDash(id,{kind:"dash-cmd",action:"start",step:liveStep})}
    return {ok:true};
  }
  if(m.kind==="dash-live"){
+   const {dash,session}=await store.get(["dash","session"]);
+   const was=dash?.id===id&&dash.snap?.running===true,on=m.snap?.running===true;
    await store.set({dash:{id,snap:m.snap,step:m.step}});
    await toOverlay({kind:"live-snap",snap:m.snap});
+   if(on){
+     await prefs.set({liveStep:m.snap.step});
+     // Started on the dashboard: turn the extension on too.
+     if(!was&&!(session&&await showing(session)))serial(showOnChart).catch(()=>{});
+   }else if(was&&m.snap&&session){
+     // Stopped on the dashboard: turn the extension off too.
+     serial(()=>stop(session,true)).catch(()=>{});
+   }
    return {ok:true};
  }
  return {ok:false};
@@ -142,24 +174,26 @@ async function begin(tab,minutes){
    if(!ack?.ok)throw Error("Табын хөрөнгө солигдсон байна.");
    await chrome.alarms.create(alarmName,{when:next.end});
  }catch(err){await stop(next);throw err}
+ // Turning the extension on turns the dashboard's «Одоо» on (opening the dashboard behind if needed).
+ if(!data.snap?.running)linkedStart().catch(()=>{});
  return data;
 }
 async function act(m,sender){
  const {session}=await store.get("session");
  if(sender.tab){
    if(sender.id!==chrome.runtime.id||sender.tab.id!==session?.id||m.token!==session.token)return {ok:false};
-   if(m.kind==="ended"){await stop(session,m.byUser===true);return {ok:true}}
+   if(m.kind==="ended"){await turnOff(session,m.byUser===true);return {ok:true}}
    if(m.kind==="live-cmd")return command(m.action,m.step);
    if(m.kind==="live-kick"){const {dash}=await store.get("dash");if(dash?.id)await toDash(dash.id,{kind:"dash-kick"});return {ok:true}}
    if(m.kind==="update"&&session.end>Date.now())return {ok:true,...await resolveSource()};
-   if(session.end<=Date.now())await stop(session,true);
+   if(session.end<=Date.now())await turnOff(session,true);
    return {ok:false};
  }
  if(sender.url!==chrome.runtime.getURL("popup.html"))return {ok:false};
  const tab=await selected(m.id);
  if(m.kind==="peek"){
    const data=await resolveSource();
-   return {ok:true,...data,showing:session?.id===tab.id&&await showing(session)};
+   return {ok:true,...data,showing:session?.id===tab.id&&await showing(session),live:(await store.get("dash")).dash?.snap?.running===true};
  }
  if(m.kind==="live-cmd")return command(m.action,m.step);
  if(m.kind==="open-dashboard"){await chrome.tabs.create({url:TalbarTools.DASHBOARD});return {ok:true}}
@@ -174,7 +208,7 @@ async function act(m,sender){
    await store.set({opened:opened.id});
    return {ok:true};
  }
- if(m.kind==="stop"){if(session?.id===tab.id)await stop(session,true);return {ok:true}}
+ if(m.kind==="stop"){if(session)await turnOff(session,session.id===tab.id);else await toDashboard({kind:"dash-cmd",action:"stop"},false);return {ok:true}}
  if(m.kind!=="begin"||!TalbarTools.DURATIONS.includes(m.minutes))throw Error("Хугацаагаа сонгоно уу.");
  await begin(tab,m.minutes);
  return {ok:true};
@@ -202,11 +236,12 @@ chrome.tabs.onUpdated.addListener((id,info,tab)=>{
    await begin(tab,minutes).catch(()=>{});
  });
 });
-chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarmName)serial(async()=>{const {session}=await store.get("session");if(session&&session.end<=Date.now())await stop(session,true)})});
+chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarmName)serial(async()=>{const {session}=await store.get("session");if(session&&session.end<=Date.now())await turnOff(session,true)})});
 chrome.tabs.onRemoved.addListener(id=>serial(async()=>{
  const {session,dash}=await store.get(["session","dash"]);
- if(session?.id===id)await stop(session);
- if(dash?.id===id){await store.remove("dash");await toOverlay({kind:"live-snap",snap:null,closed:true})}
+ if(session?.id===id)await turnOff(session);
+ // The dashboard tab closed: its run is gone, so the extension turns off too.
+ if(dash?.id===id){await store.remove("dash");const {session:still}=await store.get("session");if(still)await stop(still,true)}
  await dismiss(id,false);
 }));
 // Right after installing, a SPY chart that is already open shows the forecast without a reload.

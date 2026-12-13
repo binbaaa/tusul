@@ -24,8 +24,7 @@ function paint(f,cached,from){
 }
 async function show(minutes){
  const r=await call("begin",{minutes});
- el("stop").hidden=false;
- el("status").textContent="Таамаг графикийн баруун дээд буланд гарлаа.";
+ el("status").textContent="Таамаг графикийн баруун дээд буланд гарлаа. Самбарын «Одоо» хамт асна.";
  return r;
 }
 // «Одоо» settings: the box on the chart reads them and starts or stops by itself.
@@ -45,20 +44,20 @@ function paintLive(on,step){
 }
 async function init(){
  [current]=await chrome.tabs.query({active:true,currentWindow:true});
- const {auto=true,minutes=0,liveOn=false,liveStep=5}=await chrome.storage.local.get(["auto","minutes","liveOn","liveStep"]);
- paintLive(liveOn,liveStep);
+ const {auto=true,minutes=0,liveStep=5}=await chrome.storage.local.get(["auto","minutes","liveStep"]);
+ paintLive(false,liveStep);
  el("auto").checked=auto;el("duration").value=String(TalbarTools.DURATIONS.includes(minutes)?minutes:0);
  el("auto").onchange=()=>chrome.storage.local.set({auto:el("auto").checked});
  const spy=TalbarTools.isSpy(current.url,current.title);
  const dashboard=!spy&&/Talbar|Талбар/i.test(current.title||"")&&/^https?:/.test(current.url||"");
  let peek=null;
- try{peek=await call("peek");paint(peek.forecast,peek.cached,peek.from)}
+ try{peek=await call("peek");paint(peek.forecast,peek.cached,peek.from);paintLive(peek.live,liveStep)}
  catch(e){el("status").textContent=e.message}
  if(spy){
    el("lead").textContent="Энэ SPY график дээр таамгийг баруун дээд буланд харуулна.";
    el("controls").hidden=false;
    // Opening the button on a SPY chart is enough: the forecast appears at once.
-   if(peek?.showing){el("stop").hidden=false;el("status").textContent="Энэ график дээр харуулж байна."}
+   if(peek?.showing)el("status").textContent="Энэ график дээр харуулж байна.";
    else if(peek)await show(Number(el("duration").value)).catch(e=>{el("status").textContent=e.message});
  }else if(dashboard){
    el("lead").textContent="Энэ бол Талбарын самбар. Өргөтгөл нийтэлсэн самбарын таамгийг шууд уншдаг. Компьютер дээрээ ажиллуулж буй самбарынхаа таамгийг ашиглах бол доорх товчийг дарна уу.";
@@ -76,13 +75,12 @@ el("duration").onchange=async()=>{
 action("start",async()=>{await show(Number(el("duration").value))});
 action("live",async()=>{
  const step=typed();
- await chrome.storage.local.set({liveStep:step,liveOn:true});paintLive(true,step);
+ await chrome.storage.local.set({liveStep:step});paintLive(true,step);
  el("status").textContent="Талбар самбартай холбогдож байна…";
  await call("live-cmd",{action:"start",step});
- if(TalbarTools.isSpy(current?.url,current?.title)){const peek=await call("peek");if(!peek.showing)await show(Number(el("duration").value))}
- el("status").textContent=`Талбар самбар дараагийн ${words(step)} тутамд тооцож эхэллээ.${TalbarTools.isSpy(current?.url,current?.title)?" Үр дүн графикийн буланд гарна.":" SPY график нээхэд үр дүн буланд нь гарна."}`;
+ el("status").textContent=`Асаалаа: Талбар самбар ${words(step)} тутамд тооцож, үр дүн SPY графикийн буланд гарна.`;
 });
-action("live-stop",async()=>{await chrome.storage.local.set({liveOn:false});await call("live-cmd",{action:"stop"});const {liveStep=5}=await chrome.storage.local.get("liveStep");paintLive(false,liveStep);el("status").textContent="Хугацааны таамгийг зогсоолоо."});
+action("live-stop",async()=>{await call("stop");const {liveStep=5}=await chrome.storage.local.get("liveStep");paintLive(false,liveStep);el("status").textContent="Өргөтгөл болон самбарын «Одоо»-г унтраалаа."});
 action("stop",async()=>{await call("stop");window.close()});
 action("open",async()=>{await call("open-chart");window.close()});
 action("dash",async()=>{await call("open-dashboard");window.close()});
