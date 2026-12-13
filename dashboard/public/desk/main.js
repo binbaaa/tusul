@@ -1,5 +1,5 @@
-import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubTime,ubClock,livePatch} from "./view.js";
-import {frame,watchList,marketTable,body,detailSessions,extState} from "./board.js";
+import {icon,esc,mark,ticker,delta,percent,sign,num,shortDate,ubClock,livePatch} from "./view.js";
+import {frame,watchList,marketTable,body,detailSessions} from "./board.js";
 import {at,api,route,STATIC} from "./site.js";
 import {bindChart,refreshChart} from "./chart.js";
 import {quickClick,quickChange,tickClock,plotTip} from "./horizon.js";
@@ -11,8 +11,8 @@ const root=document.querySelector("#desk");
 const $=s=>document.querySelector(s);
 let pins=["SPY","NVDA","BTC"];
 try{const saved=JSON.parse(localStorage.getItem("talbar.pins"));if(Array.isArray(saved))pins=saved.filter(x=>typeof x==="string").slice(0,18)}catch{}
-const state={page:"overview",selected:"SPY",range:"3",style:"candle",filter:"all",sort:"default",rows:[],forecast:null,pins,busy:false,checked:null};
-let previousFocus,toastTimer,extAsked=false;
+const state={page:"overview",selected:"SPY",range:"3",style:"candle",filter:"all",sort:"default",rows:[],forecast:null,pins,busy:false};
+let previousFocus,toastTimer;
 function toast(text){const t=$("#toast");t.textContent=text;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>{t.hidden=true},4100)}
 function readUrl(){
  state.page=route()==="analysis"?"analysis":"overview";
@@ -50,11 +50,6 @@ function render(){
  const row=state.rows.find(r=>r.id===state.selected);
  bindChart($("#chartbox"),row,state.range,state.style,state.page==="analysis");
  tickClock();
- // The optional extension reads only this dedicated SPY forecast after a user gesture.
- let bridge=$("#talbar-forecast");
- if(!bridge){bridge=document.createElement("script");bridge.type="application/json";bridge.id="talbar-forecast";document.body.append(bridge)}
- bridge.textContent=JSON.stringify(state.forecast);
- document.dispatchEvent(new Event("talbar-forecast-updated"));
 }
 async function refresh(announce=true){
  if(state.busy)return;
@@ -65,7 +60,7 @@ async function refresh(announce=true){
    if(!res.ok)throw Error("feed");
    const data=await res.json();
    if(!data.rows?.length)throw Error("empty");
-   state.rows=data.rows;state.checked=data.checked;state.forecast=data.forecast;
+   state.rows=data.rows;state.forecast=data.forecast;
    if(announce){const n=data.rows.filter(r=>!r.archived).length;toast(n?`${n}/${data.rows.length} хөрөнгийн өгөгдлийг эх сурвалжаас шалгалаа.`:"Шууд эх сурвалж түр холбогдохгүй байна. Хадгалсан ханшийг харуулж байна.")}
  }catch{
    state.rows=state.rows.map(r=>({...r,archived:true}));
@@ -101,37 +96,9 @@ function settings(){
  <small class="field-note" id="ai-note">${esc(note)}</small><div class="modal-actions"><a id="ai-keys" href="${esc(p.keys||"#")}" ${p.keys?"":"hidden"} target="_blank" rel="noreferrer">Түлхүүр авах ${icon("external",13)}</a><button class="button" type="submit">Холбох</button></div></form>
  ${cfg?'<button class="text-btn" data-do="forget-key">Холболтыг арилгах</button>':""}`);
 }
-function sources(){
- modal("Ханшийн эх сурвалж",`<div class="source-items">
- <div><b>Хувьцаа, SPY · Yahoo Finance</b><p>АНУ-ын үндсэн арилжааны өдрийн нээлт, дээд, доод, сүүлийн үнэ, хэмжээ. Өөрчлөлтийг өмнөх хаалттай харьцуулна.</p><a href="https://finance.yahoo.com/quote/SPY/history/" target="_blank" rel="noreferrer">SPY ханш ${icon("external",13)}</a></div>
- <div><b>Койн · Coinbase Exchange</b><p>USD хосын өдрийн лаа. Өдөр UTC 00:00-д эхэлнэ. Өөрчлөлт нь өмнөх UTC өдрийн хаалттай харьцуулсан дүн.</p><a href="https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles" target="_blank" rel="noreferrer">Coinbase өгөгдөл ${icon("external",13)}</a></div>
- <div><b>Валют · Frankfurter</b><p>Нэг нэгж гадаад валют хэдэн төгрөгтэй тэнцэхийг харуулна. Өдрийн лавлах ханшид биржийн нээлт байдаггүй тул өмнөх ажиглалтыг суурь болгов.</p><a href="https://frankfurter.dev/currencies/mnt/" target="_blank" rel="noreferrer">MNT ханш ${icon("external",13)}</a></div></div>
- <p class="field-note">${STATIC?"Койны ханш Coinbase-ийн шууд урсгалаар секунд тутам шинэчлэгдэнэ. Хувьцаа, SPY-ийн ханш нь хөтчөөс шууд авах нээлттэй эх сурвалжгүй тул энэ GitHub Pages хувилбарт ойролцоогоор 10 минут тутам шинэчлэгдэнэ. «Хугацааны таамаг»-ийн «Одоо» горим SPY-ийн ханшийг TradingView-ээс 15 минутын хоцролттой авна. Секунд тутмын хувьцааны ханш болон бодит цагийн «Одоо» горимыг dashboard-ыг компьютер дээрээ ажиллуулж ашиглана.":"Хувьцаа, SPY (Yahoo Finance, нээлтийн өмнөх болон хаалтын дараах арилжаа орно), койн (Coinbase) ханш секунд тутам шинэчлэгдэнэ. Өдрийн бүтэн лааг 5 минут тутам шалгана."} Эх сурвалж саатвал сүүлд авсан огноотой өгөгдлийг харуулна.${state.checked?" Сүүлд шалгасан цаг (УБ) "+ubTime(state.checked)+".":""}</p>`);
-}
 function info(){
  modal("SPY-ийн загварууд",`<p>Төслийн 10 загвараас 2014–2016 оны 750 өдрийн шалгалтад өсөх өдрийг бусдаас ялгах оноо (AUC) хамгийн өндөр гурвыг оруулсан.</p>
  <div class="model-facts">${(state.forecast?.models||[]).map(m=>`<div><b>${esc(m.name)}</b><span>AUC ${num(m.auc,2)}%</span></div>`).join("")}</div><p>Загварууд 2012 он дуусталх SPY өгөгдлөөр сурсан. 2013 оны өгөгдлөөр магадлалыг тохируулсан. Хамгийн сүүлийн <strong>хаагдсан</strong> өдрийн үнэ, хэмжээ дээр тухайн загвар тус бүрийг ажиллуулна.</p><p>«Өсөх» гэдэг нь дараагийн өдрийн нээлтээс таван арилжааны өдрийн дараах нээлт өндөр байхыг хэлнэ. Үлдсэн хувь нь буурах эсвэл хэвээр байх магадлал.</p>`);
-}
-function overlay(){
- modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна.</p><ol class="steps">
- <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
- <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа сонгоно. Өмнөх хувилбар суулгасан бол эхлээд түүнийгээ <b>Remove</b> хийнэ.</li>
- <li>Энэ хуудсыг дахин ачаалаад «Сонгосон таб дээр харуулах»-ын доорх <b>Идэвхжүүлэх</b>-ийг асаана. Асаагаагүй үед өргөтгөл юу ч харуулахгүй.</li>
- <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ. Өөр таб дээр өргөтгөлийн дүрсийг дарвал таамгийг харж, SPY графикийг нэг товчоор нээнэ.</li></ol>
- <p class="field-note">Өргөтгөл таамгийг энэ сайтаас (${esc(location.host)}) шууд уншдаг тул самбарыг нээлттэй байлгах, холбох шаардлагагүй. Тухайн табын хаяг, гарчгаар SPY-г танина. График солигдох, хугацаа дуусах эсвэл «Зогсоох» үед ажиглалт дуусна.</p>`);
-}
-// The extension answers a switch press by updating <html data-talbar-ext> (see board.js).
-function paintExt(){
- const b=$(".ext-switch");if(!b)return;
- const {on,note}=extState();
- b.setAttribute("aria-checked",String(on));b.querySelector("small").textContent=note;
- if(extAsked){extAsked=false;toast(on?"Өргөтгөл идэвхжлээ. SPY график нээхэд таамаг гарна.":"Өргөтгөлийг унтраалаа.")}
-}
-function toggleExt(){
- const html=document.documentElement,{installed,on}=extState();
- if(!installed){overlay();return}
- html.dataset.talbarWant=on?"off":"on";extAsked=true;
- document.dispatchEvent(new Event("talbar-extension-toggle"));
 }
 function togglePin(id){
  state.pins=state.pins.includes(id)?state.pins.filter(k=>k!==id):[...state.pins,id];
@@ -169,10 +136,7 @@ async function start(){
    if(action==="search")openSearch();
    if(action==="menu")document.body.classList.toggle("menu-open");
    if(action==="settings")settings();
-   if(action==="sources")sources();
    if(action==="model-info")info();
-   if(action==="overlay")overlay();
-   if(action==="ext-toggle")toggleExt();
    if(action==="close-modal")closeModal();
    if(action==="chat")openChat();
    if(action==="close-chat")closeChat();
@@ -203,7 +167,6 @@ async function start(){
    }
  });
  window.addEventListener("popstate",()=>{readUrl();render()});
- document.addEventListener("talbar-extension-state",paintExt);
  document.addEventListener("keydown",e=>{
    if(e.key==="Escape"&&!$("#desk-dialog").open){document.body.classList.remove("menu-open");if(!$("#chat-panel").hidden)closeChat()}
    if(e.key==="/"&&!e.ctrlKey&&!e.metaKey&&!$("#desk-dialog").open&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName)){e.preventDefault();openSearch()}

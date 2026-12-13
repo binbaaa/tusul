@@ -9,11 +9,11 @@ function frame(){
     <a href="${at("analysis")}" class="nav-item" data-page="analysis">${icon("candles")} Хөрөнгийн шинжилгээ</a>
     <a href="${at("analysis")}#quick" class="nav-item" data-jump="quick">${icon("clock")} Хугацааны таамаг</a></nav>
     <section class="watch"><div class="rail-label">Ажиглах жагсаалт <button class="icon-button tiny" data-do="search" aria-label="Хөрөнгө хайх">${icon("search",14)}</button></div><div id="watch"></div></section>
-    <div class="rail-bottom"><button class="nav-item" data-do="sources">${icon("globe")} Өгөгдлийн эх сурвалж</button><button class="nav-item" data-do="settings">${icon("key")} AI холболт</button>
+    <div class="rail-bottom"><button class="nav-item" data-do="settings">${icon("key")} AI холболт</button>
     <div class="rail-foot">${icon("layers",16)} <span>DS-2203 <small>Сургалтын төсөл</small></span></div></div></aside>
     <div class="workspace"><header class="topbar"><div class="crumb"><button class="icon-button mobile-menu" data-do="menu" aria-label="Цэс нээх">${icon("menu")}</button>${icon("overview",16)}<span>Ажлын талбар</span><b>/</b><strong id="crumb-current">Зах зээл</strong></div>
     <div class="top-actions"><button class="search-trigger" data-do="search">${icon("search",16)} <span>Хөрөнгө хайх</span><kbd>/</kbd></button><span class="time" id="clock"></span></div></header>
-    <main id="content" tabindex="-1"></main><footer class="page-foot"><span>Talbar · DS-2203</span><button data-do="sources">Ханшийн эх сурвалж ${icon("external",13)}</button></footer></div></div>
+    <main id="content" tabindex="-1"></main><footer class="page-foot"><span>Talbar · DS-2203</span></footer></div></div>
     <button class="chat-launch" data-do="chat" aria-label="AI туслах нээх">${icon("spark",20)} <span>AI туслах</span></button><section id="chat-panel" class="chat-panel" aria-label="AI туслах" hidden></section>
     <dialog id="desk-dialog" aria-labelledby="dialog-heading"></dialog><div id="toast" class="toast" role="status" hidden></div><button class="rail-scrim" data-do="menu" aria-label="Цэс хаах"></button>`;
 }
@@ -55,24 +55,13 @@ function marketTable(state){
  <td><button class="row-asset" data-detail="${r.id}">${mark(r,true)}<span><b>${ticker(r)}</b><small>${esc(r.name)}</small></span></button></td>
  <td class="num" data-live="${r.id}|price">${price(r)}</td><td class="muted num" title="${groupLabel(r)}" data-live="${r.id}|cmp">${price(r,comparison(r))}</td><td>${badge(delta(r),r.id)}</td><td>${spark(r,false,true)}</td><td class="date-cell" data-live="${r.id}|date">${shortDate(last(r)[0])}${r.archived?" · хадг.":""}</td></tr>`).join("")}</tbody></table></div>${rows.length?"":'<p class="empty">Одон дээр дарж ажиглах хөрөнгөө нэмээрэй.</p>'}</section>`;
 }
-// The browser extension's on/off switch. The extension's bridge.js writes its state on <html>:
-// data-talbar-ext="on"|"off", missing when the extension (1.2 or newer) is not installed.
-function extState(){
- const st=document.documentElement.dataset.talbarExt,on=st==="on";
- return {installed:st!==undefined,on,note:st===undefined?"Өргөтгөл суулгаагүй байна. Дарж суулгах заавраа үзнэ үү.":on?"Идэвхтэй · SPY график нээхэд таамаг гарна.":"Идэвхгүй · Асаахад өргөтгөл ажиллана."};
-}
-function extSwitch(){
- const {on,note}=extState();
- return `<button class="ext-switch" type="button" role="switch" aria-checked="${on}" data-do="ext-toggle"><span class="ext-track" aria-hidden="true"><i></i></span><span class="ext-text"><b>Идэвхжүүлэх</b><small>${note}</small></span></button>`;
-}
 function modelPanel(r,state){
  const f=state.forecast;
  if(r.id!=="SPY"||!f)return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2></div><div class="model-empty">${icon("layers",30)}<h3>${r.id==="SPY"?"Өгөгдөл хүрэлцэхгүй":"SPY дээр сургасан 3 загвар"}</h3><p>${r.id==="SPY"?"Хаагдсан өдрүүдийн ханшаа шинэчилж дахин оролдоно уу.":ticker(r)+"-д зориулсан загвар хараахан сургаагүй. Энэ хөрөнгийн бодит хөдөлгөөнийг графикаас харж болно."}</p>${r.id!=="SPY"?'<button class="button" data-detail="SPY">SPY-ийн шинжилгээ</button>':""}</div></section>`;
  return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2><span class="unit-chip">SPY</span></div>
  <div class="model-intro"><b>5 арилжааны өдрийн чиглэл</b><span>${shortDate(f.asOf)}-ны хаалтаар тооцов</span></div>
  ${f.models.map(m=>{const up=Math.round(m.up*1000)/10,down=100-up;return `<div class="model-row"><div><strong>${esc(m.name)}</strong><small>Өсөх магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Буурах / хэвээр ${num(down,1)}%</small></div>`}).join("")}
- <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div>
- <button class="overlay-link" data-do="overlay">${icon("tab",16)} Сонгосон таб дээр харуулах</button>${extSwitch()}</section>`;
+ <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div></section>`;
 }
 function detailStats(r){
  const b=last(r),p=previous(r);
@@ -91,4 +80,4 @@ function body(state){
  <div class="middle">${plotCard(r,state,false)}${fxPanel(state.rows)}</div>`+marketTable(state);
 }
 
-export {frame,watchList,marketTable,modelPanel,body,detailSessions,extState};
+export {frame,watchList,marketTable,modelPanel,body,detailSessions};
