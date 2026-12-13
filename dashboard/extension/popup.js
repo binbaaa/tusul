@@ -29,15 +29,18 @@ async function show(minutes){
  return r;
 }
 // «Одоо» settings: the box on the chart reads them and starts or stops by itself.
+const hms=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60];
+const words=s=>hms(s).map((v,i)=>v?v+" "+["цаг","минут","секунд"][i]:"").filter(Boolean).join(" ");
 function typed(){
- const n=Number(el("n").value),unit=Number(el("unit").value),s=n*unit;
- if(!Number.isInteger(n)||n<1)throw Error("Бүхэл тоо оруулна уу.");
- if(s<5||s>3600)throw Error("5 секундээс 60 минутын хооронд оруулна уу.");
- if(s>=60&&s%60)throw Error("1 минутаас урт хугацааг бүхэл минутаар оруулна уу.");
+ const v=["h","m","s"].map(id=>el(id).value===""?0:Number(el(id).value));
+ if(v.some(x=>!Number.isInteger(x)||x<0))throw Error("Цаг, минут, секундэд 0 буюу эерэг бүхэл тоо бичнэ.");
+ if(v[1]>59||v[2]>59)throw Error("Минут, секунд 0–59 хооронд байна.");
+ const s=v[0]*3600+v[1]*60+v[2];
+ if(s<5||s>86400)throw Error("5 секундээс 24 цагийн хооронд оруулна уу.");
  return s;
 }
 function paintLive(on,step){
- el("n").value=String(step>=60?step/60:step);el("unit").value=step>=60?"60":"1";
+ const [h,m,s]=hms(step);el("h").value=h;el("m").value=m;el("s").value=s;
  el("live").textContent=on?"Хугацааг солих":"Таамаглаж эхлүүлэх";el("live-stop").hidden=!on;
 }
 async function init(){
@@ -74,12 +77,12 @@ action("start",async()=>{await show(Number(el("duration").value))});
 action("live",async()=>{
  const step=typed();
  await chrome.storage.local.set({liveStep:step,liveOn:true});paintLive(true,step);
- if(!TalbarTools.isSpy(current?.url,current?.title)){el("status").textContent="Хадгаллаа. SPY график нээхэд таамаг баруун дээд буланд тасралтгүй тооцогдоно.";return}
- const peek=await call("peek");
- if(!peek.showing)await show(Number(el("duration").value));
- el("status").textContent=`Дараагийн ${step<60?step+" секундэд":step/60+" минутад"} өсөх магадлалыг графикийн буланд тооцож байна.`;
+ el("status").textContent="Талбар самбартай холбогдож байна…";
+ await call("live-cmd",{action:"start",step});
+ if(TalbarTools.isSpy(current?.url,current?.title)){const peek=await call("peek");if(!peek.showing)await show(Number(el("duration").value))}
+ el("status").textContent=`Талбар самбар дараагийн ${words(step)} тутамд тооцож эхэллээ.${TalbarTools.isSpy(current?.url,current?.title)?" Үр дүн графикийн буланд гарна.":" SPY график нээхэд үр дүн буланд нь гарна."}`;
 });
-action("live-stop",async()=>{await chrome.storage.local.set({liveOn:false});const {liveStep=5}=await chrome.storage.local.get("liveStep");paintLive(false,liveStep);el("status").textContent="Хугацааны таамгийг зогсоолоо."});
+action("live-stop",async()=>{await chrome.storage.local.set({liveOn:false});await call("live-cmd",{action:"stop"});const {liveStep=5}=await chrome.storage.local.get("liveStep");paintLive(false,liveStep);el("status").textContent="Хугацааны таамгийг зогсоолоо."});
 action("stop",async()=>{await call("stop");window.close()});
 action("open",async()=>{await call("open-chart");window.close()});
 action("dash",async()=>{await call("open-dashboard");window.close()});

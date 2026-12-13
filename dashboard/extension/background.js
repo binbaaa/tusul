@@ -5,85 +5,67 @@ const UNTIL_CLOSED=12*60;   // "until the tab is closed": 12 hours at most
 // Works as soon as it is installed: nothing to switch on or link first.
 const settings=async()=>{const {auto=true,minutes=0}=await prefs.get(["auto","minutes"]);return {auto,minutes:TalbarTools.DURATIONS.includes(minutes)?minutes:0}};
 
-/* ---------- SPY prices for the «Одоо» forecast on the chart ---------- */
-// Yahoo's chart API gives the live price (the newest 1-minute bar moves with each trade) and the history
-// the model trains on, the same source the dashboard uses on a computer. If Yahoo does not answer, history
-// comes from the published dashboard and the price from TradingView (15 minutes late).
-const YAHOO="https://query1.finance.yahoo.com/v8/finance/chart/SPY?";
-const HISTORY={
- "1m":{ttl:120000,query:()=>{const now=Math.floor(Date.now()/1000);return "interval=1m&includePrePost=true&period1="+(now-7*86400)+"&period2="+now}},
- "5m":{ttl:300000,query:()=>"interval=5m&range=60d&includePrePost=true"},
- "1h":{ttl:900000,query:()=>"interval=60m&range=730d"}
-};
-const kept=new Map();
-async function yahoo(query){
- const r=await fetch(YAHOO+query,{cache:"no-store",signal:AbortSignal.timeout(15000)});
+/* ---------- The dashboard's «Одоо» run, shown on the SPY chart ----------
+   bridge.js runs on dashboard pages. The dashboard computes; the extension shows the run on the chart,
+   relays start/stop, wakes a due step while the dashboard tab is hidden (browsers slow down hidden tabs'
+   timers) and gives the published dashboard Yahoo's live price instead of TradingView's 15-minute-old one. */
+const DASH_ORIGINS=["https://binbaaa.github.io","http://127.0.0.1:8080","http://localhost:8080"];
+const isDash=url=>{try{return DASH_ORIGINS.includes(new URL(url).origin)}catch{return false}};
+const waiting=new Map();
+async function yahooQuote(){
+ const r=await fetch("https://query1.finance.yahoo.com/v8/finance/chart/SPY?interval=1m&range=1d&includePrePost=true",{cache:"no-store",signal:AbortSignal.timeout(8000)});
  if(!r.ok)throw Error("Yahoo "+r.status);
  const p=(await r.json())?.chart?.result?.[0];
  if(p?.meta?.symbol!=="SPY")throw Error("SPY missing");
- return p;
-}
-function closes(p){
- const t=p.timestamp||[],c=p.indicators?.quote?.[0]?.close||[],out=[];
- for(let i=0;i<t.length;i++)if(Number.isFinite(c[i])&&c[i]>0)out.push([t[i],Number(c[i].toFixed(4))]);
- return out;
-}
-function sessionOf(period,ms=Date.now()){
- const sec=ms/1000;
- for(const name of ["pre","regular","post"]){const p=period?.[name];if(p&&sec>=p.start&&sec<p.end)return name}
- return "closed";
-}
-// US session by the New York clock, for TradingView's price, which has no session data.
-const NY=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-function usSession(ms){
- const p=Object.fromEntries(NY.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
- if(p.weekday==="Sat"||p.weekday==="Sun")return "closed";
- const m=Number(p.hour)*60+Number(p.minute);
- return m>=240&&m<570?"pre":m>=570&&m<960?"regular":m>=960&&m<1200?"post":"closed";
-}
-async function spyHistory(res){
- const plan=HISTORY[res];
- if(!plan)throw Error("Unknown resolution");
- const hit=kept.get(res);
- if(hit&&Date.now()-hit.at<plan.ttl)return hit.data;
- let data;
- try{const bars=closes(await yahoo(plan.query()));if(bars.length<50)throw Error("few");data={bars,from:"Yahoo Finance"}}
- catch{
-   const r=await fetch(TalbarTools.SITE+"api/quick/bars-"+res+".json",{cache:"no-store",signal:AbortSignal.timeout(15000)});
-   const bars=r.ok?(await r.json())?.bars:null;
-   if(!Array.isArray(bars)||bars.length<50)throw Error("SPY-ийн түүхэн ханш олдсонгүй.");
-   data={bars,from:"Талбар самбар"};
+ const t=p.timestamp||[],c=p.indicators?.quote?.[0]?.close||[];
+ // The newest 1-minute bar moves with each trade.
+ for(let i=t.length-1;i>=0;i--)if(Number.isFinite(c[i])&&c[i]>0){
+   const sec=Date.now()/1000,period=p.meta.currentTradingPeriod;
+   const state=["pre","regular","post"].find(n=>period?.[n]&&sec>=period[n].start&&sec<period[n].end)||"closed";
+   return {price:Number(c[i].toFixed(4)),time:t[i]*1000,state};
  }
- kept.set(res,{at:Date.now(),data});
- return data;
+ throw Error("No live price");
 }
-async function tradingView(){
- const r=await fetch("https://scanner.tradingview.com/america/scan",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(8000),
-   body:JSON.stringify({symbols:{tickers:["AMEX:SPY"]},columns:["close","premarket_close","postmarket_close"]})});
- if(!r.ok)throw Error("TradingView "+r.status);
- const [close,pre,post]=(await r.json())?.data?.[0]?.d||[];
- const state=usSession(Date.now()-900000);
- const price=state==="pre"&&pre>0?pre:state!=="regular"&&state!=="pre"&&post>0?post:close;
- if(!(price>0))throw Error("SPY price missing");
- return {price,state,source:"tv",delayed:true};
-}
-// A run keeps the source it started with, so a live price is never compared with a 15-minute-old one.
-async function spyQuote(source){
- if(source!=="tv"){
-   try{
-     const p=await yahoo("interval=1m&range=1d&includePrePost=true"),bars=closes(p);
-     if(!bars.length)throw Error("No live price");
-     const [t,price]=bars.at(-1);
-     return {price,time:t*1000,state:sessionOf(p.meta.currentTradingPeriod),source:"yahoo",delayed:false};
-   }catch(err){if(source==="yahoo")throw err}
- }
- return tradingView();
-}
-async function prices(m,sender){
+async function toOverlay(m){
  const {session}=await store.get("session");
- if(sender.id!==chrome.runtime.id||!sender.tab||sender.tab.id!==session?.id||m.token!==session.token)return {ok:false};
- if(m.kind==="spy-quote")return {ok:true,...await spyQuote(m.source)};
- return {ok:true,...await spyHistory(m.res)};
+ if(session)await chrome.tabs.sendMessage(session.id,{...m,token:session.token}).catch(()=>{});
+}
+// A message to the dashboard's page script; false when that tab is gone or no longer a dashboard.
+const toDash=(id,m)=>chrome.tabs.sendMessage(id,m).then(r=>r?.ok===true,()=>false);
+// Sends to the dashboard tab that last spoke (bridge.js says hello on every dashboard page), then to any other
+// open dashboard tab, and for "start" opens the published dashboard in a background tab.
+async function toDashboard(m,open){
+ const {dash}=await store.get("dash");
+ if(dash?.id&&await toDash(dash.id,m))return true;
+ for(const t of await chrome.tabs.query({url:DASH_ORIGINS.map(o=>o+"/*")}))if(t.id!==dash?.id&&await toDash(t.id,m)){await store.set({dash:{id:t.id}});return true}
+ if(!open)return false;
+ const t=await chrome.tabs.create({url:TalbarTools.DASHBOARD+"#quick",active:false});
+ await new Promise((resolve,reject)=>{waiting.set(t.id,resolve);setTimeout(()=>{if(waiting.delete(t.id))reject(Error("Талбар самбар нээгдсэнгүй."))},30000)});
+ if(!await toDash(t.id,m))throw Error("Талбар самбартай холбогдож чадсангүй.");
+ return true;
+}
+async function command(action,step){
+ if(action==="start"&&!(Number.isInteger(step)&&step>=5&&step<=86400))throw Error("5 секундээс 24 цагийн хооронд оруулна уу.");
+ await toDashboard({kind:"dash-cmd",action,step},action==="start");
+ return {ok:true};
+}
+async function fromDashboard(m,sender){
+ const id=sender.tab.id,origin=new URL(sender.url||sender.tab.url).origin;
+ if(m.kind==="dash-quote")return {ok:true,...await yahooQuote()};
+ if(m.kind==="dash-hello"){
+   await store.set({dash:{id}});
+   // Its three-model forecast is used too (it is the same one the dashboard shows).
+   const {source}=await store.get("source");
+   if(source?.id!==id)await store.set({source:{id,origin}});
+   waiting.get(id)?.();waiting.delete(id);
+   return {ok:true};
+ }
+ if(m.kind==="dash-live"){
+   await store.set({dash:{id,snap:m.snap,step:m.step}});
+   await toOverlay({kind:"live-snap",snap:m.snap});
+   return {ok:true};
+ }
+ return {ok:false};
 }
 
 async function selected(id){
@@ -148,13 +130,14 @@ async function showing(session){
 async function begin(tab,minutes){
  if(!TalbarTools.isSpy(tab.url,tab.title))throw Error("Yahoo Finance эсвэл TradingView-ийн SPY графикийг сонгоно уу.");
  const data=await resolveSource();
+ data.snap=(await store.get("dash")).dash?.snap??null;
  const {session}=await store.get("session");
  if(session)await stop(session);
  await dismiss(tab.id,false);
  const next={id:tab.id,end:Date.now()+(minutes||UNTIL_CLOSED)*60000,token:crypto.randomUUID()};
  await store.set({session:next});
  try{
-   await chrome.scripting.executeScript({target:{tabId:tab.id},files:["shared.js","model.js","overlay.js"]});
+   await chrome.scripting.executeScript({target:{tabId:tab.id},files:["shared.js","overlay.js"]});
    const ack=await chrome.tabs.sendMessage(tab.id,{kind:"overlay-start",...next,...data});
    if(!ack?.ok)throw Error("Табын хөрөнгө солигдсон байна.");
    await chrome.alarms.create(alarmName,{when:next.end});
@@ -166,6 +149,8 @@ async function act(m,sender){
  if(sender.tab){
    if(sender.id!==chrome.runtime.id||sender.tab.id!==session?.id||m.token!==session.token)return {ok:false};
    if(m.kind==="ended"){await stop(session,m.byUser===true);return {ok:true}}
+   if(m.kind==="live-cmd")return command(m.action,m.step);
+   if(m.kind==="live-kick"){const {dash}=await store.get("dash");if(dash?.id)await toDash(dash.id,{kind:"dash-kick"});return {ok:true}}
    if(m.kind==="update"&&session.end>Date.now())return {ok:true,...await resolveSource()};
    if(session.end<=Date.now())await stop(session,true);
    return {ok:false};
@@ -176,6 +161,7 @@ async function act(m,sender){
    const data=await resolveSource();
    return {ok:true,...data,showing:session?.id===tab.id&&await showing(session)};
  }
+ if(m.kind==="live-cmd")return command(m.action,m.step);
  if(m.kind==="open-dashboard"){await chrome.tabs.create({url:TalbarTools.DASHBOARD});return {ok:true}}
  if(m.kind==="bind-source"){
    const origin=new URL(tab.url).origin;
@@ -196,8 +182,9 @@ async function act(m,sender){
 let queue=Promise.resolve();
 function serial(fn){const work=queue.then(fn,fn);queue=work.catch(()=>{});return work}
 chrome.runtime.onMessage.addListener((msg,sender,send)=>{
- // Price requests skip the queue: a slow history download must not hold up the toolbar button.
- const work=msg?.kind==="spy-quote"||msg?.kind==="spy-bars"?prices(msg,sender):serial(()=>act(msg,sender));
+ // Dashboard messages skip the queue: a live-price request must not wait behind the toolbar button.
+ const dash=sender.id===chrome.runtime.id&&sender.tab&&isDash(sender.url||sender.tab.url)&&String(msg?.kind).startsWith("dash-");
+ const work=dash?fromDashboard(msg,sender):serial(()=>act(msg,sender));
  work.then(send,err=>send({ok:false,error:err.message}));return true;
 });
 // Shows the forecast by itself when a SPY chart opens (Yahoo Finance or TradingView).
@@ -216,7 +203,12 @@ chrome.tabs.onUpdated.addListener((id,info,tab)=>{
  });
 });
 chrome.alarms.onAlarm.addListener(a=>{if(a.name===alarmName)serial(async()=>{const {session}=await store.get("session");if(session&&session.end<=Date.now())await stop(session,true)})});
-chrome.tabs.onRemoved.addListener(id=>serial(async()=>{const {session}=await store.get("session");if(session?.id===id)await stop(session);await dismiss(id,false)}));
+chrome.tabs.onRemoved.addListener(id=>serial(async()=>{
+ const {session,dash}=await store.get(["session","dash"]);
+ if(session?.id===id)await stop(session);
+ if(dash?.id===id){await store.remove("dash");await toOverlay({kind:"live-snap",snap:null,closed:true})}
+ await dismiss(id,false);
+}));
 // Right after installing, a SPY chart that is already open shows the forecast without a reload.
 chrome.runtime.onInstalled.addListener(()=>serial(async()=>{
  await prefs.remove("enabled");

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Талбар · SPY",
-  "version": "1.4.0",
-  "description": "SPY-ийн график дээр Талбарын гурван загварын 5 өдрийн магадлал болон таны сонгосон хугацааны «Одоо» таамгийг тасралтгүй харуулна.",
+  "version": "1.5.0",
+  "description": "SPY-ийн график дээр Талбарын гурван загварын 5 өдрийн магадлал болон Талбар самбарын «Одоо» хугацааны таамгийг харуулж, удирдана.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -12,7 +12,16 @@
   "host_permissions": [
     "https://binbaaa.github.io/*",
     "https://*.finance.yahoo.com/*",
-    "https://*.tradingview.com/*"
+    "https://*.tradingview.com/*",
+    "http://127.0.0.1:8080/*",
+    "http://localhost:8080/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://binbaaa.github.io/tusul/*", "http://127.0.0.1:8080/*", "http://localhost:8080/*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    }
   ],
   "action": {
     "default_title": "Талбар · SPY таамаг",

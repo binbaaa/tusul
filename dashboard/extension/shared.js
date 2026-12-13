@@ -1,5 +1,5 @@
 globalThis.TalbarTools={
- SITE:"https://binbaaa.github.io/tusul/",
+
  // The published Талбар dashboard: its forecast is refreshed every 10 minutes by GitHub Actions.
  FEED:"https://binbaaa.github.io/tusul/api/market.json",
  CHART:"https://finance.yahoo.com/quote/SPY/chart/",

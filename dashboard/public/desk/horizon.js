@@ -1,6 +1,8 @@
 // "Хэдий хугацааг таамаглах вэ?" panel.
-// Одоо: on the live SPY price, forecast the next step, check it when the step ends, repeat until stopped.
-//   Locally the price is Yahoo's current one (/api/quick/price); on GitHub Pages it is TradingView's, 15 minutes late.
+// Одоо: on the live SPY price, forecast the next step (hours, minutes and seconds typed by hand), check it when
+//   the step ends, repeat until stopped. Locally the price is Yahoo's current one (/api/quick/price); on GitHub Pages
+//   it is TradingView's, 15 minutes late, unless the Талбар extension is installed and hands over Yahoo's live price.
+//   The run is also published to the extension, which shows it on the SPY chart and can start or stop it.
 // Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices.
 import {icon,esc,num} from "./view.js";
 import {api,STATIC} from "./site.js";
@@ -8,7 +10,7 @@ import {delayedSpy,SPY_DELAY} from "./live.js";
 import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,RES,playStep,summarize} from "./quick-model.js";
 
 const STEPS=[5,10,30,60,300,900,1800,3600,86400];
-const LIVE_OK=s=>s<=3600, PAST_OK=s=>s>=60;
+const PAST_OK=s=>s>=60, LIVE_MIN=5, LIVE_MAX=86400;
 const SPEEDS=[[1000,"1 алхам / сек"],[200,"5 алхам / сек"],[50,"20 алхам / сек"],[0,"Бүгдийг шууд"]];
 const AVAIL={60:"сүүлийн 30 хоног",300:"сүүлийн 60 хоног",900:"сүүлийн 60 хоног",1800:"сүүлийн 60 хоног",3600:"сүүлийн 2 жил",86400:"1993 оноос хойш"};
 const MARKET={pre:"Арилжааны өмнөх цаг",regular:"Үндсэн арилжаа",post:"Арилжааны дараах цаг",closed:"Зах зээл хаалттай"};
@@ -17,18 +19,25 @@ const TABLE_ROWS=150, CHART_STEPS=300, INSTANT_MAX=60000;
 
 const ago=new Date(Date.now()+UB*1000-7*86400000);
 const q={
- mode:"live",liveStep:5,pastStep:300,
+ mode:"live",liveStep:5,liveHMS:{h:0,m:0,s:5},pastStep:300,
  past:{y:ago.getUTCFullYear(),mo:ago.getUTCMonth()+1,d:ago.getUTCDate(),h:22,mi:30,speed:200},
  runs:{live:null,past:null}
 };
 const bars={};
 let timer=null,clock=null;
 
-const span=s=>s<60?s+" сек":s<3600?s/60+" мин":s<86400?s/3600+" цаг":s/86400+" өдөр";
+// Durations of any length: 1 цаг 30 мин 15 сек.
+const hms=s=>[Math.floor(s/3600),Math.floor(s%3600/60),s%60];
+const span=s=>s===86400?"1 өдөр":hms(s).map((v,i)=>v?v+" "+["цаг","мин","сек"][i]:"").filter(Boolean).join(" ")||"0 сек";
 const stepName=s=>s===3600?"1 цаг (арилжааны)":s===86400?"1 өдөр (арилжааны)":span(s);
 // Mongolian case endings for "N секунд/минут/цаг/өдөр": gen = -ийн (… дараа), dat = -д (… өсөх), acc = -ийг.
 const FORMS={sec:["секундийн","секундэд","секундийг"],min:["минутын","минутад","минутыг"],hour:["цагийн","цагт","цагийг"],day:["өдрийн","өдөрт","өдрийг"]};
-const spanAs=(s,form)=>{const [n,unit]=s<60?[s,"sec"]:s<3600?[s/60,"min"]:s<86400?[s/3600,"hour"]:[s/86400,"day"];return n+" "+FORMS[unit][["gen","dat","acc"].indexOf(form)]};
+const spanAs=(s,form)=>{
+ const k=["gen","dat","acc"].indexOf(form);
+ if(s===86400)return "1 "+FORMS.day[k];
+ const parts=hms(s).map((v,i)=>[v,["hour","min","sec"][i]]).filter(p=>p[0]);
+ return parts.map(([v,u],i)=>v+" "+(i===parts.length-1?FORMS[u][k]:{hour:"цаг",min:"минут",sec:"секунд"}[u])).join(" ");
+};
 const pct=v=>v===null||v===undefined?"—":num(v*100,1)+"%";
 const money=v=>Number.isFinite(v)?"$"+num(v,2):"—";
 const change=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&a?(b/a-1)*100:null;
@@ -126,17 +135,37 @@ function heroFor(p,label,sub){
 }
 
 /* ---------- Одоо ---------- */
+// Typed span for Одоо: hours, minutes, seconds (no date: the run always starts now).
+function liveTyped(){
+ const v=["h","m","s"].map(k=>q.liveHMS[k]);
+ if(v.some(x=>!Number.isInteger(x)||x<0))return {error:"Цаг, минут, секундэд 0 буюу эерэг бүхэл тоо бичнэ."};
+ if(v[1]>59||v[2]>59)return {error:"Минут, секунд 0–59 хооронд байна."};
+ const s=v[0]*3600+v[1]*60+v[2];
+ if(s<LIVE_MIN)return {error:"Хамгийн богино нь 5 секунд."};
+ if(s>LIVE_MAX)return {error:"Хамгийн урт нь 24 цаг."};
+ return {step:s};
+}
+function setLiveStep(s){q.liveStep=s;const [h,m,sec]=hms(s);q.liveHMS={h,m,s:sec}}
+function liveFields(on){
+ const H=q.liveHMS,t=liveTyped();
+ const field=(id,label,value,max)=>`<label class="q-num" style="--w:4.4em">${label}<input type="number" id="q-l${id}" value="${Number.isFinite(value)?value:""}" min="0" max="${max}" inputmode="numeric" ${on?"disabled":""}></label>`;
+ return `<div class="q-when"><span class="q-when-label">Хэдий хугацааг таамаглах вэ?</span><div class="q-fields">${field("h","Цаг",H.h,24)}${field("m","Минут",H.m,59)}${field("s","Секунд",H.s,59)}</div>
+ <small id="q-lhint">${t.error?`<span class="negative">${esc(t.error)}</span>`:"Нэг алхам: "+span(t.step)}</small></div>`;
+}
+function liveNote(){
+ return `<b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Талбарын өргөтгөл суусан бол Yahoo-ийн бодит цагийн ханшийг өргөтгөлөөр авна.":""}${ext.on?" Энэ тооцоо Талбарын өргөтгөлөөр SPY-ийн график дээр давхар харагдана.":""}`;
+}
 function liveControls(){
  const r=q.runs.live,on=r?.running;
- return `<div class="q-controls">${stepSelect(LIVE_OK,on)}
+ return `<div class="q-controls">${liveFields(on)}
  ${on?`<button class="button q-stop" data-q="stop">${icon("pause",16)} Зогсоох</button>`:`<button class="primary q-go" data-q="live-start">${icon("bolt",16)} ${r?"Дахин эхлүүлэх":"Эхлүүлэх"}</button>`}</div>
- <p class="field-note"><b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Бодит цагийн ханшаар ажиллуулах бол dashboard-ыг компьютер дээрээ нээнэ.":""}</p>`;
+ <p class="field-note" id="q-lnote">${liveNote()}</p>`;
 }
 function liveOut(){
  const r=q.runs.live;
- if(!r)return `<div class="q-empty">${icon("bolt",28)}<p>Алхмаа сонгоод <b>Эхлүүлэх</b> дарна. Таамаг SPY-ийн ${STATIC?"ханш дээр ажиллана (TradingView, 15 минутын хоцролттой)":"шууд ханш дээр ажиллана"}.</p></div>`;
+ if(!r)return `<div class="q-empty">${icon("bolt",28)}<p>Цаг, минут, секундээ бичээд <b>Эхлүүлэх</b> дарна. Таамаг SPY-ийн ${STATIC?"ханш дээр ажиллана (TradingView, 15 минутын хоцролттой)":"шууд ханш дээр ажиллана"}.</p></div>`;
  const state=r.state?`<span class="q-state ${r.state}"><i></i>${MARKET[r.state]}</span>`:"";
- const trade=r.delayed?`<span class="q-trade">TradingView · ханш 15 мин хоцорно</span>`:r.trade?`<span class="q-trade">Сүүлийн арилжаа ${stamp(r.trade,{sec:true})} УБ</span>`:"";
+ const trade=r.ext?`<span class="q-trade">Yahoo · өргөтгөлөөр бодит цагийн ханш${r.trade?" · "+stamp(r.trade,{sec:true})+" УБ":""}</span>`:r.delayed?`<span class="q-trade">TradingView · ханш 15 мин хоцорно</span>`:r.trade?`<span class="q-trade">Сүүлийн арилжаа ${stamp(r.trade,{sec:true})} УБ</span>`:"";
  const timers=r.running?`<span>${icon("clock",14)} Үр дүн гарах хүртэл <b id="q-next">—</b></span><span>Ажилласан <b id="q-ran">—</b></span>`:"";
  const warn=r.state==="closed"?`<p class="q-warn">${icon("info",14)} Зах зээл хаалттай тул үнэ хөдлөхгүй, ихэнх алхам «хэвээр» гарна. Үндсэн арилжаа УБ-ын цагаар 22:30–05:00 (зун 21:30–04:00).</p>`:
   r.state&&r.state!=="regular"?`<p class="q-warn">${icon("info",14)} ${MARKET[r.state]}: арилжаа цөөн тул богино алхамд үнэ өөрчлөгдөхгүй байх нь элбэг.</p>`:"";
@@ -152,18 +181,36 @@ function tickClock(){
  if(next){const s=Math.max(0,Math.ceil((due-now)/1000));next.textContent=s<60?s+" сек":Math.floor(s/60)+":"+String(s%60).padStart(2,"0")}
  if(ran){const sec=Math.floor((now-r.t0)/1000);ran.textContent=(sec>=3600?Math.floor(sec/3600)+":":"")+String(Math.floor(sec/60)%60).padStart(sec>=3600?2:1,"0")+":"+String(sec%60).padStart(2,"0")}
 }
+// History the model trains on for a step of any length: under a minute on 1-minute bars, whole hours on
+// hourly bars (every k-th trading hour), a day on daily bars, the rest on 5- or 1-minute bars cut to the step.
+function trainPlan(step){
+ const base=Math.max(60,step);
+ return {base,res:base===86400?"1d":base%3600===0?"1h":base%300===0?"5m":"1m"};
+}
+function trainSeries(bars,base,res){
+ if(res==="1d")return seriesFor(bars,86400);
+ if(res!=="1h")return seriesFor(bars,base);
+ const [s]=seriesFor(bars,3600),k=base/3600;
+ if(!s||k===1)return s?[s]:[];
+ const t=[],x=[];for(let i=s.x.length-1;i>=0;i-=k){t.unshift(s.t[i]);x.unshift(s.x[i])}
+ return x.length>1?[{t,x}]:[];
+}
 async function liveStart(){
+ const typed=liveTyped();
+ if(typed.error){const hint=document.getElementById("q-lhint");if(hint)hint.innerHTML=`<span class="negative">${esc(typed.error)}</span>`;return}
  stopAll();
+ setLiveStep(typed.step);
  const step=q.liveStep,token=Symbol();
  const r=q.runs.live={kind:"live",step,token,running:true,phase:"Түүхэн ханшаар загвар сургаж байна…",steps:[],x:[],pending:null,note:"",k:0,t0:0,trained:0};
  paintAll();
  try{
-   const base=step<60?60:step,segs=seriesFor(await loadBars(RES[base]),base),train=samples(segs);
+   const {base,res}=trainPlan(step),segs=trainSeries(await loadBars(res),base,res),train=samples(segs);
    r.w=fit(train);r.trained=train.length;r.sigma=stepSigma(segs)*Math.sqrt(step/base);
    // Seed the recent price path at this step size (finished steps only), so "now" is forecast right away
    // from the current price — the same way the historical mode treats its typed moment as "now".
-   // On Pages the live price is 15 minutes late, so the seed stops 15 minutes back too.
-   const now=Date.now()/1000-(STATIC?SPY_DELAY:0),last=segs.at(-1);
+   // On Pages the live price is 15 minutes late (unless the extension gives Yahoo's), so the seed stops 15 minutes back too.
+   if(STATIC&&ext.on){try{await extQuote();r.ext=true}catch{}}
+   const now=Date.now()/1000-(STATIC&&!r.ext?SPY_DELAY:0),last=segs.at(-1);
    if(last)r.x=last.x.filter((_,i)=>last.t[i]<=now).slice(-LOOK);
  }catch{
    r.w=new Array(8).fill(0);r.sigma=2.2e-4*Math.sqrt(step/60);
@@ -179,19 +226,22 @@ async function liveStart(){
 function liveSchedule(r,token){
  if(r.token!==token||!r.running)return;
  const due=r.t0+(r.k+1)*r.step*1000;
- timer=setTimeout(async()=>{r.k++;await liveSample(r,token);liveSchedule(r,token)},Math.max(0,due-Date.now()));
+ // A hidden tab's timers are slowed down; the extension "kicks" the run so a due step is taken on time.
+ let fired=false;
+ r.fire=async()=>{if(fired||r.token!==token||!r.running)return;fired=true;clearTimeout(timer);r.k++;await liveSample(r,token);liveSchedule(r,token)};
+ timer=setTimeout(r.fire,Math.max(0,due-Date.now()));
 }
 async function liveSample(r,token){
  let quote=null;
- try{quote=STATIC?await delayedSpy():await getJSON("/api/quick/price")}catch{}
+ try{quote=r.ext?await extQuote():STATIC?await delayedSpy():await getJSON("/api/quick/price")}catch{}
  if(r.token!==token||!r.running)return;
  const now=Date.now();
  if(!quote){
    if(r.pending){Object.assign(r.pending,{y:null,hit:null,end:now,next:r.pending.price,failed:true});r.pending=null}
    r.note="Нэг алхамд ханш авч чадсангүй. Тэр алхмыг алгаслаа.";
-   paintOut();return;
+   paintOut();publish();return;
  }
- r.state=quote.state;r.trade=quote.time;r.delayed=!!quote.delayed;
+ r.state=quote.state;r.trade=quote.time;r.delayed=!!quote.delayed&&!r.ext;
  const price=quote.price;
  if(r.pending){
    const s=r.pending,move=price-s.price;
@@ -203,8 +253,49 @@ async function liveSample(r,token){
  const i=r.x.length-1;
  if(i>=1){const f=featuresAt(r.x,i,r.sigma);r.pending={t:now,price,p:prob(r.w,f),f};r.steps.push(r.pending)}
  else r.phase=`Эхний үнэ ${money(price)}. ${spanAs(r.step,"gen")} дараа таамаг гарна…`;
- paintOut();
+ paintOut();publish();
 }
+
+/* ---------- Талбарын өргөтгөл ----------
+   The extension's page script (extension/bridge.js) talks to this page with window messages. The page sends
+   its «Одоо» run after every change; the extension shows it on the SPY chart, sends start/stop, wakes up a
+   due step while this tab is hidden, and (on GitHub Pages) supplies Yahoo's live price. */
+const ext={on:false,asks:new Map(),n:0};
+const toExt=m=>window.postMessage({talbar:1,from:"page",...m},location.origin);
+function snapshot(){
+ const r=q.runs.live;
+ if(!r)return null;
+ const done=r.steps.filter(s=>s.y!==undefined),s=summarize(done),last=done.at(-1);
+ return {step:r.step,running:!!r.running,phase:r.phase||"",state:r.state||null,ext:!!r.ext,delayed:!!r.delayed,trade:r.trade||null,note:r.note||"",trained:r.trained,
+   due:r.running&&r.t0?r.t0+(r.k+1)*r.step*1000:null,
+   pending:r.pending?{t:r.pending.t,price:r.pending.price,p:r.pending.p}:null,
+   last:last?{price:last.price,next:last.next,y:last.y,hit:last.hit,failed:!!last.failed}:null,
+   stats:{hits:s.hits,judged:s.judged,ups:s.ups,downs:s.downs,flats:s.flats,accuracy:s.accuracy},
+   strip:done.slice(-36).map(x=>x.hit===true?1:x.hit===false?0:2)};
+}
+function publish(){toExt({type:"live",snap:snapshot(),step:q.liveStep})}
+function extQuote(){
+ return new Promise((resolve,reject)=>{
+   const id=++ext.n,t=setTimeout(()=>{ext.asks.delete(id);reject(Error("timeout"))},6000);
+   ext.asks.set(id,v=>{clearTimeout(t);ext.asks.delete(id);v?.price>0?resolve(v):reject(Error("no price"))});
+   toExt({type:"quote-req",id});
+ });
+}
+window.addEventListener("message",e=>{
+ const m=e.data;
+ if(e.source!==window||m?.talbar!==1||m.from!=="ext")return;
+ if(m.type==="present"){const was=ext.on;ext.on=true;publish();if(!was&&q.mode==="live"&&!q.runs.live?.running)paintAll()}
+ if(m.type==="quote")ext.asks.get(m.id)?.(m.quote);
+ if(m.type==="kick"){const r=q.runs.live;if(r?.running&&r.fire&&r.t0&&Date.now()>=r.t0+(r.k+1)*r.step*1000)r.fire()}
+ if(m.type==="cmd"){
+   if(m.action==="start"&&Number.isInteger(m.step)&&m.step>=LIVE_MIN&&m.step<=LIVE_MAX){
+     if(q.runs.live?.running&&q.runs.live.step===m.step){publish();return}
+     q.mode="live";setLiveStep(m.step);liveStart();
+   }
+   if(m.action==="stop"){stopAll();paintAll();publish()}
+ }
+});
+toExt({type:"hello"});
 
 /* ---------- Түүхэн хугацаа ---------- */
 function typedTime(){
@@ -291,7 +382,7 @@ function pastPlay(r,token){
 
 /* ---------- panel ---------- */
 function stepSelect(ok,disabled){
- const cur=q.mode==="live"?q.liveStep:q.pastStep;
+ const cur=q.pastStep;
  return `<label>Хэдий хугацааг таамаглах вэ?<small>нэг алхмын урт</small><select id="q-step" ${disabled?"disabled":""}>${STEPS.filter(ok).map(s=>`<option value="${s}" ${cur===s?"selected":""}>${stepName(s)}</option>`).join("")}</select></label>`;
 }
 function stopAll(){
@@ -318,11 +409,18 @@ function quickClick(el){
  if(a==="live-start")liveStart();
  if(a==="past-start")pastStart();
  if(a==="past-resume"){const r=q.runs.past;if(r&&!r.done&&r.segs)pastPlay(r,Symbol())}
- if(a==="stop"){stopAll();paintAll()}
+ if(a==="stop"){stopAll();paintAll();publish()}
 }
 function quickChange(t){
  const P=q.past,map={"q-y":"y","q-mo":"mo","q-d":"d","q-h":"h","q-mi":"mi"};
- if(t.id==="q-step"){if(q.mode==="live")q.liveStep=Number(t.value);else q.pastStep=Number(t.value);paintAll()}
+ if(t.id==="q-step"){q.pastStep=Number(t.value);paintAll()}
+ const live={"q-lh":"h","q-lm":"m","q-ls":"s"};
+ if(live[t.id]){
+   q.liveHMS[live[t.id]]=t.value===""?0:Number(t.value);
+   const r=liveTyped(),hint=document.getElementById("q-lhint"),chip=document.querySelector("#quick .unit-chip");
+   if(hint)hint.innerHTML=r.error?`<span class="negative">${esc(r.error)}</span>`:"Нэг алхам: "+span(r.step);
+   if(!r.error){q.liveStep=r.step;if(chip)chip.textContent="SPY · "+span(r.step);const note=document.getElementById("q-lnote");if(note)note.innerHTML=liveNote()}
+ }
  if(t.id==="q-speed")P.speed=Number(t.value);
  if(map[t.id]){
    P[map[t.id]]=t.value===""?NaN:Number(t.value);
