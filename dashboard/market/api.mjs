@@ -1,6 +1,7 @@
 import {collect} from "./feeds.mjs";
 import {assets} from "./universe.mjs";
 import {forecast} from "./inference.mjs";
+import {closeForecast} from "./close.mjs";
 import {intradayBars,livePrice} from "./quick.mjs";
 import {liveQuotes} from "./live.mjs";
 import {PROVIDERS,buildPrompt,checkConfig,askAI} from "../public/desk/ai.js";
@@ -21,7 +22,10 @@ export async function market() {
         const r=byId.get(a.id), cached=previous.get(a.id);
         return r && r.bars.at(-1)[0]>=cached.bars.at(-1)[0] ? r : {...cached,archived:true};
       });
-      cache={rows,forecast:forecast(rows.find(r=>r.id==="SPY")),checked:new Date().toISOString()};
+      const spy=rows.find(r=>r.id==="SPY"),prediction=forecast(spy);
+      // The next-close forecast trains on SPY's daily closes since 1993; without them it uses the board's 145 days.
+      if(prediction){const daily=await intradayBars("1d").catch(()=>null);prediction.close=closeForecast(spy,daily?.bars)}
+      cache={rows,forecast:prediction,checked:new Date().toISOString()};
       expiresAt=Date.now()+(rows.every(r=>r.archived)?30000:ttl);
       return cache;
     })().finally(()=>{updating=null});

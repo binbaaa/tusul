@@ -55,13 +55,33 @@ function marketTable(state){
  <td><button class="row-asset" data-detail="${r.id}">${mark(r,true)}<span><b>${ticker(r)}</b><small>${esc(r.name)}</small></span></button></td>
  <td class="num" data-live="${r.id}|price">${price(r)}</td><td class="muted num" title="${groupLabel(r)}" data-live="${r.id}|cmp">${price(r,comparison(r))}</td><td>${badge(delta(r),r.id)}</td><td>${spark(r,false,true)}</td><td class="date-cell" data-live="${r.id}|date">${shortDate(last(r)[0])}${r.archived?" · хадг.":""}</td></tr>`).join("")}</tbody></table></div>${rows.length?"":'<p class="empty">Одон дээр дарж ажиглах хөрөнгөө нэмээрэй.</p>'}</section>`;
 }
+// Next close against the previous close (market/close.mjs computes the forecast).
+const WEEK=["Ням","Даваа","Мягмар","Лхагва","Пүрэв","Баасан","Бямба"];
+const weekday=date=>WEEK[new Date(date+"T12:00:00Z").getUTCDay()];
+// 16:00 in New York (EST or EDT) on a session date.
+const nyClose=date=>{const t=Date.parse(date+"T21:00:00Z"),h=Number(new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",hour:"numeric",hourCycle:"h23"}).format(t));return t-(h-16)*3600000};
+const ubAt=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Ulaanbaatar",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(t).map(x=>[x.type,x.value]));return `${p.month}.${p.day} ${p.hour}:${p.minute}`};
+const closeWhen=date=>`<small>${shortDate(date).slice(5)} ${weekday(date)}</small><small>УБ ${ubAt(nyClose(date))}</small>`;
+function closeCast(r,c){
+ // The board can reach a new session after the forecast was published: that session's close is "today's".
+ const today=last(r)[0]>c.prev.date,date=today?last(r)[0]:c.next.date,word=today?"Өнөөдрийн":"Дараагийн";
+ const up=Math.round(c.up*1000)/10,move=c.change*100,gap=c.close-c.prev.close;
+ const now=today?`<p class="close-now">Одоогийн үнэ <b data-live="SPY|price">${price(r)}</b> <span data-live="SPY|pct" class="${sign(delta(r))}">${percent(delta(r))}</span> өмнөх хаалтаас</p>`:"";
+ return `<div class="close-cast"><div class="model-intro"><b>${word} хаалт ба өмнөх хаалт</b><span>${esc(c.model)}</span></div>
+ <div class="close-pair"><div><span>Өмнөх хаалт</span><strong>${price(r,c.prev.close)}</strong>${closeWhen(c.prev.date)}</div>${icon("right",16)}
+ <div><span>${word} хаалт</span><strong class="${sign(move)}">≈ ${price(r,c.close)}</strong>${closeWhen(date)}</div></div>${now}
+ <div class="model-row"><div><strong>Дээгүүр хаах</strong><small>Өмнөх хаалтаас өндөр хаах магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Доогуур / хэвээр ${num(100-up,1)}%</small></div>
+ <p class="close-meta">Хүлээгдэх өөрчлөлт <b class="${sign(move)}">${percent(move)}</b> (${gap<0?"−":"+"}${price(r,Math.abs(gap))}) · ердийн хэлбэлзэл ${price(r,c.low)} – ${price(r,c.high)}${c.accuracy===null?"":`. Сүүлийн ${num(c.tested,0)} арилжааны өдрийн шалгалтад чиглэлийг ${num(c.accuracy*100,1)}% зөв таасан.`}</p></div>`;
+}
 function modelPanel(r,state){
  const f=state.forecast;
  if(r.id!=="SPY"||!f)return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2></div><div class="model-empty">${icon("layers",30)}<h3>${r.id==="SPY"?"Өгөгдөл хүрэлцэхгүй":"SPY дээр сургасан 3 загвар"}</h3><p>${r.id==="SPY"?"Хаагдсан өдрүүдийн ханшаа шинэчилж дахин оролдоно уу.":ticker(r)+"-д зориулсан загвар хараахан сургаагүй. Энэ хөрөнгийн бодит хөдөлгөөнийг графикаас харж болно."}</p>${r.id!=="SPY"?'<button class="button" data-detail="SPY">SPY-ийн шинжилгээ</button>':""}</div></section>`;
  return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2><span class="unit-chip">SPY</span></div>
  <div class="model-intro"><b>5 арилжааны өдрийн чиглэл</b><span>${shortDate(f.asOf)}-ны хаалтаар тооцов</span></div>
  ${f.models.map(m=>{const up=Math.round(m.up*1000)/10,down=100-up;return `<div class="model-row"><div><strong>${esc(m.name)}</strong><small>Өсөх магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Буурах / хэвээр ${num(down,1)}%</small></div>`}).join("")}
- <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div></section>`;
+ <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div>
+ ${f.close?closeCast(r,f.close):""}
+ <button class="overlay-link" data-do="overlay">${icon("tab",16)} Сонгосон таб дээр харуулах</button></section>`;
 }
 function detailStats(r){
  const b=last(r),p=previous(r);

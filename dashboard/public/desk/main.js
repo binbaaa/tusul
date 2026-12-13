@@ -50,6 +50,10 @@ function render(){
  const row=state.rows.find(r=>r.id===state.selected);
  bindChart($("#chartbox"),row,state.range,state.style,state.page==="analysis");
  tickClock();
+ // The extension can read this SPY forecast from a dashboard tab («Энэ самбарын таамгийг ашиглах»).
+ let bridge=$("#talbar-forecast");
+ if(!bridge){bridge=document.createElement("script");bridge.type="application/json";bridge.id="talbar-forecast";document.body.append(bridge)}
+ bridge.textContent=JSON.stringify(state.forecast);
 }
 async function refresh(announce=true){
  if(state.busy)return;
@@ -100,6 +104,13 @@ function info(){
  modal("SPY-ийн загварууд",`<p>Төслийн 10 загвараас 2014–2016 оны 750 өдрийн шалгалтад өсөх өдрийг бусдаас ялгах оноо (AUC) хамгийн өндөр гурвыг оруулсан.</p>
  <div class="model-facts">${(state.forecast?.models||[]).map(m=>`<div><b>${esc(m.name)}</b><span>AUC ${num(m.auc,2)}%</span></div>`).join("")}</div><p>Загварууд 2012 он дуусталх SPY өгөгдлөөр сурсан. 2013 оны өгөгдлөөр магадлалыг тохируулсан. Хамгийн сүүлийн <strong>хаагдсан</strong> өдрийн үнэ, хэмжээ дээр тухайн загвар тус бүрийг ажиллуулна.</p><p>«Өсөх» гэдэг нь дараагийн өдрийн нээлтээс таван арилжааны өдрийн дараах нээлт өндөр байхыг хэлнэ. Үлдсэн хувь нь буурах эсвэл хэвээр байх магадлал.</p>`);
 }
+function overlay(){
+ modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван загварын магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна. Суулгасны дараа юу ч асаах, холбох шаардлагагүй.</p><ol class="steps">
+ <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
+ <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа (дотор нь <code>manifest.json</code> байгаа) сонгоно. Өмнөх хувилбар суулгасан бол эхлээд түүнийгээ <b>Remove</b> хийнэ.</li>
+ <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ.</li></ol>
+ <p class="field-note">Хөтөч өргөтгөлийг вэб хуудаснаас шууд суулгахыг зөвшөөрдөггүй тул суулгах алхмыг нэг удаа гараар хийнэ. Өргөтгөл таамгийг нийтэлсэн самбараас шууд уншдаг. Өргөтгөлийн дүрсийг дарж харуулах хугацааг сонгох, автоматаар харуулахыг унтраах боломжтой.</p>`);
+}
 function togglePin(id){
  state.pins=state.pins.includes(id)?state.pins.filter(k=>k!==id):[...state.pins,id];
  try{localStorage.setItem("talbar.pins",JSON.stringify(state.pins))}catch{}
@@ -137,6 +148,7 @@ async function start(){
    if(action==="menu")document.body.classList.toggle("menu-open");
    if(action==="settings")settings();
    if(action==="model-info")info();
+   if(action==="overlay")overlay();
    if(action==="close-modal")closeModal();
    if(action==="chat")openChat();
    if(action==="close-chat")closeChat();
