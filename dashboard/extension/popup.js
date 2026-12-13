@@ -28,9 +28,22 @@ async function show(minutes){
  el("status").textContent="Таамаг графикийн баруун дээд буланд гарлаа.";
  return r;
 }
+// «Одоо» settings: the box on the chart reads them and starts or stops by itself.
+function typed(){
+ const n=Number(el("n").value),unit=Number(el("unit").value),s=n*unit;
+ if(!Number.isInteger(n)||n<1)throw Error("Бүхэл тоо оруулна уу.");
+ if(s<5||s>3600)throw Error("5 секундээс 60 минутын хооронд оруулна уу.");
+ if(s>=60&&s%60)throw Error("1 минутаас урт хугацааг бүхэл минутаар оруулна уу.");
+ return s;
+}
+function paintLive(on,step){
+ el("n").value=String(step>=60?step/60:step);el("unit").value=step>=60?"60":"1";
+ el("live").textContent=on?"Хугацааг солих":"Таамаглаж эхлүүлэх";el("live-stop").hidden=!on;
+}
 async function init(){
  [current]=await chrome.tabs.query({active:true,currentWindow:true});
- const {auto=true,minutes=0}=await chrome.storage.local.get(["auto","minutes"]);
+ const {auto=true,minutes=0,liveOn=false,liveStep=5}=await chrome.storage.local.get(["auto","minutes","liveOn","liveStep"]);
+ paintLive(liveOn,liveStep);
  el("auto").checked=auto;el("duration").value=String(TalbarTools.DURATIONS.includes(minutes)?minutes:0);
  el("auto").onchange=()=>chrome.storage.local.set({auto:el("auto").checked});
  const spy=TalbarTools.isSpy(current.url,current.title);
@@ -58,6 +71,15 @@ el("duration").onchange=async()=>{
  if(TalbarTools.isSpy(current?.url,current?.title))await show(minutes).catch(e=>{el("status").textContent=e.message});
 };
 action("start",async()=>{await show(Number(el("duration").value))});
+action("live",async()=>{
+ const step=typed();
+ await chrome.storage.local.set({liveStep:step,liveOn:true});paintLive(true,step);
+ if(!TalbarTools.isSpy(current?.url,current?.title)){el("status").textContent="Хадгаллаа. SPY график нээхэд таамаг баруун дээд буланд тасралтгүй тооцогдоно.";return}
+ const peek=await call("peek");
+ if(!peek.showing)await show(Number(el("duration").value));
+ el("status").textContent=`Дараагийн ${step<60?step+" секундэд":step/60+" минутад"} өсөх магадлалыг графикийн буланд тооцож байна.`;
+});
+action("live-stop",async()=>{await chrome.storage.local.set({liveOn:false});const {liveStep=5}=await chrome.storage.local.get("liveStep");paintLive(false,liveStep);el("status").textContent="Хугацааны таамгийг зогсоолоо."});
 action("stop",async()=>{await call("stop");window.close()});
 action("open",async()=>{await call("open-chart");window.close()});
 action("dash",async()=>{await call("open-dashboard");window.close()});

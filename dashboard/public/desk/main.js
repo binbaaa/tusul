@@ -108,7 +108,8 @@ function overlay(){
  modal("SPY-ийн таамгийг таб дээр харуулах",`<p>Chrome эсвэл Edge дээр жижиг өргөтгөл суулгаад гурван загварын магадлалыг SPY-ийн графикийн баруун дээд буланд харуулна. Суулгасны дараа юу ч асаах, холбох шаардлагагүй.</p><ol class="steps">
  <li><a href="${at("desk/talbar-tab.zip")}" download>Өргөтгөл татах ${icon("download",14)}</a>. ZIP-ийг бүрэн задлаарай.</li>
  <li><code>chrome://extensions</code> эсвэл <code>edge://extensions</code> дотор Developer mode асааж, <b>Load unpacked</b> дээр дарж задалсан хавтсаа (дотор нь <code>manifest.json</code> байгаа) сонгоно. Өмнөх хувилбар суулгасан бол эхлээд түүнийгээ <b>Remove</b> хийнэ.</li>
- <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ.</li></ol>
+ <li><a href="https://finance.yahoo.com/quote/SPY/chart/" target="_blank" rel="noreferrer">Yahoo-ийн SPY график ${icon("external",13)}</a> эсвэл TradingView-ийн SPY табыг нээхэд таамаг баруун дээд буланд шууд гарч ирнэ.</li>
+ <li>Тэр буланд <b>Одоо · хугацааны таамаг</b> хэсэгт хугацаагаа (жишээ нь 5 сек, 10 мин) бичээд <b>Эхлүүлэх</b> дарвал дараагийн тэр хугацаанд SPY өсөх магадлалыг Yahoo-ийн бодит цагийн ханшаар тооцож, бодит үнэтэй тулгаад, зогсоох хүртэл давтана.</li></ol>
  <p class="field-note">Хөтөч өргөтгөлийг вэб хуудаснаас шууд суулгахыг зөвшөөрдөггүй тул суулгах алхмыг нэг удаа гараар хийнэ. Өргөтгөл таамгийг нийтэлсэн самбараас шууд уншдаг. Өргөтгөлийн дүрсийг дарж харуулах хугацааг сонгох, автоматаар харуулахыг унтраах боломжтой.</p>`);
 }
 function togglePin(id){
