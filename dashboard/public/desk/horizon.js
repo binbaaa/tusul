@@ -1,8 +1,10 @@
 // "Хэдий хугацааг таамаглах вэ?" panel.
 // Одоо: on the live SPY price, forecast the next step, check it when the step ends, repeat until stopped.
+//   Locally the price is Yahoo's current one (/api/quick/price); on GitHub Pages it is TradingView's, 15 minutes late.
 // Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices.
 import {icon,esc,num} from "./view.js";
 import {api,STATIC} from "./site.js";
+import {delayedSpy,SPY_DELAY} from "./live.js";
 import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,RES,playStep,summarize} from "./quick-model.js";
 
 const STEPS=[5,10,30,60,300,900,1800,3600,86400];
@@ -15,7 +17,7 @@ const TABLE_ROWS=150, CHART_STEPS=300, INSTANT_MAX=60000;
 
 const ago=new Date(Date.now()+UB*1000-7*86400000);
 const q={
- mode:STATIC?"past":"live",liveStep:5,pastStep:300,
+ mode:"live",liveStep:5,pastStep:300,
  past:{y:ago.getUTCFullYear(),mo:ago.getUTCMonth()+1,d:ago.getUTCDate(),h:22,mi:30,speed:200},
  runs:{live:null,past:null}
 };
@@ -128,13 +130,13 @@ function liveControls(){
  const r=q.runs.live,on=r?.running;
  return `<div class="q-controls">${stepSelect(LIVE_OK,on)}
  ${on?`<button class="button q-stop" data-q="stop">${icon("pause",16)} Зогсоох</button>`:`<button class="primary q-go" data-q="live-start">${icon("bolt",16)} ${r?"Дахин эхлүүлэх":"Эхлүүлэх"}</button>`}</div>
- <p class="field-note"><b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.</p>`;
+ <p class="field-note"><b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Бодит цагийн ханшаар ажиллуулах бол dashboard-ыг компьютер дээрээ нээнэ.":""}</p>`;
 }
 function liveOut(){
  const r=q.runs.live;
- if(!r)return `<div class="q-empty">${icon("bolt",28)}<p>Алхмаа сонгоод <b>Эхлүүлэх</b> дарна. Таамаг SPY-ийн шууд ханш дээр ажиллана.</p></div>`;
+ if(!r)return `<div class="q-empty">${icon("bolt",28)}<p>Алхмаа сонгоод <b>Эхлүүлэх</b> дарна. Таамаг SPY-ийн ${STATIC?"ханш дээр ажиллана (TradingView, 15 минутын хоцролттой)":"шууд ханш дээр ажиллана"}.</p></div>`;
  const state=r.state?`<span class="q-state ${r.state}"><i></i>${MARKET[r.state]}</span>`:"";
- const trade=r.trade?`<span class="q-trade">Сүүлийн арилжаа ${stamp(r.trade,{sec:true})} УБ</span>`:"";
+ const trade=r.delayed?`<span class="q-trade">TradingView · ханш 15 мин хоцорно</span>`:r.trade?`<span class="q-trade">Сүүлийн арилжаа ${stamp(r.trade,{sec:true})} УБ</span>`:"";
  const timers=r.running?`<span>${icon("clock",14)} Үр дүн гарах хүртэл <b id="q-next">—</b></span><span>Ажилласан <b id="q-ran">—</b></span>`:"";
  const warn=r.state==="closed"?`<p class="q-warn">${icon("info",14)} Зах зээл хаалттай тул үнэ хөдлөхгүй, ихэнх алхам «хэвээр» гарна. Үндсэн арилжаа УБ-ын цагаар 22:30–05:00 (зун 21:30–04:00).</p>`:
   r.state&&r.state!=="regular"?`<p class="q-warn">${icon("info",14)} ${MARKET[r.state]}: арилжаа цөөн тул богино алхамд үнэ өөрчлөгдөхгүй байх нь элбэг.</p>`:"";
@@ -160,7 +162,8 @@ async function liveStart(){
    r.w=fit(train);r.trained=train.length;r.sigma=stepSigma(segs)*Math.sqrt(step/base);
    // Seed the recent price path at this step size (finished steps only), so "now" is forecast right away
    // from the current price — the same way the historical mode treats its typed moment as "now".
-   const now=Date.now()/1000,last=segs.at(-1);
+   // On Pages the live price is 15 minutes late, so the seed stops 15 minutes back too.
+   const now=Date.now()/1000-(STATIC?SPY_DELAY:0),last=segs.at(-1);
    if(last)r.x=last.x.filter((_,i)=>last.t[i]<=now).slice(-LOOK);
  }catch{
    r.w=new Array(8).fill(0);r.sigma=2.2e-4*Math.sqrt(step/60);
@@ -180,7 +183,7 @@ function liveSchedule(r,token){
 }
 async function liveSample(r,token){
  let quote=null;
- try{quote=await getJSON("/api/quick/price")}catch{}
+ try{quote=STATIC?await delayedSpy():await getJSON("/api/quick/price")}catch{}
  if(r.token!==token||!r.running)return;
  const now=Date.now();
  if(!quote){
@@ -188,7 +191,7 @@ async function liveSample(r,token){
    r.note="Нэг алхамд ханш авч чадсангүй. Тэр алхмыг алгаслаа.";
    paintOut();return;
  }
- r.state=quote.state;r.trade=quote.time;
+ r.state=quote.state;r.trade=quote.time;r.delayed=!!quote.delayed;
  const price=quote.price;
  if(r.pending){
    const s=r.pending,move=price-s.price;
@@ -299,16 +302,12 @@ function stopAll(){
    if(r.kind==="live"&&r.pending){r.steps.pop();r.pending=null}
  }
 }
-// The Pages copy has no server to read SPY's live price every few seconds, so «Одоо» runs only on a computer.
-function staticLive(){
- return `<div class="q-empty q-local">${icon("bolt",28)}<div><p><b>«Одоо» горим</b> SPY-ийн шууд ханшийг секунд тутам авах сервер шаарддаг тул энэ вэб хуудсан дээр ажиллахгүй. Компьютер дээрээ <code>Start_Talbar.cmd</code> эсвэл <code>node market/local.mjs</code>-ээр ажиллуулбал бүрэн ажиллана.</p><p>Энд <button class="q-link" data-q="mode-past">Түүхэн хугацаа</button> горимыг ашиглана: таны оруулсан мөчөөс эхлэн загвар хэрхэн таамагласныг харуулна.</p></div></div>`;
-}
 function quickPanel(){
  const live=q.mode==="live";
  return `<section class="panel quick" id="quick" aria-label="Хугацааны таамаг"><div class="panel-cap"><h2>${icon("clock",18)}Хугацааны таамаг</h2><span class="unit-chip">SPY · ${span(live?q.liveStep:q.pastStep)}</span></div>
  <div class="q-head"><div><b>Хэдий хугацааг таамаглах вэ?</b><small>Машин сургалтын загвар SPY-ийн дараагийн алхам өсөх эсэхийг таамаглаад, бодит үнэтэй тулгана.</small></div>
  <span class="period q-mode" role="group" aria-label="Горим"><button data-q="mode-live" class="${live?"active":""}" aria-pressed="${live}">${icon("bolt",14)} Одоо</button><button data-q="mode-past" class="${!live?"active":""}" aria-pressed="${!live}">${icon("calendar",14)} Түүхэн хугацаа</button></span></div>
- <div class="q-body">${live&&STATIC?staticLive():`${live?liveControls():pastControls()}<div id="q-out">${live?liveOut():pastOut()}</div>`}</div></section>`;
+ <div class="q-body">${live?liveControls():pastControls()}<div id="q-out">${live?liveOut():pastOut()}</div></div></section>`;
 }
 function paintAll(){const el=document.getElementById("quick");if(el){el.outerHTML=quickPanel();tickClock()}}
 function paintOut(){const out=document.getElementById("q-out");if(out)out.innerHTML=q.mode==="live"?liveOut():pastOut();tickClock()}
@@ -316,7 +315,7 @@ function quickClick(el){
  const a=el.dataset.q;
  if(a==="mode-live"&&q.mode!=="live"){stopAll();q.mode="live";paintAll()}
  if(a==="mode-past"&&q.mode!=="past"){stopAll();q.mode="past";paintAll()}
- if(a==="live-start"&&!STATIC)liveStart();
+ if(a==="live-start")liveStart();
  if(a==="past-start")pastStart();
  if(a==="past-resume"){const r=q.runs.past;if(r&&!r.done&&r.segs)pastPlay(r,Symbol())}
  if(a==="stop"){stopAll();paintAll()}

@@ -1,7 +1,8 @@
 // Moves prices every second between the 5-minute refreshes of the board.
 // Coins: Coinbase Exchange's public WebSocket ticker, in both builds (it allows any site).
 // US stocks and ETFs: the local server's /api/live (Yahoo). GitHub Pages has no server and Yahoo
-// does not answer browsers on other sites, so there they stay at the last scheduled build.
+// does not answer browsers on other sites, so there the board stays at the last scheduled build
+// (the «Одоо» forecast there reads SPY from TradingView, see delayedSpy).
 // Currency rates are daily reference rates and do not change during the day.
 import {STATIC} from "./site.js";
 
@@ -44,6 +45,30 @@ function apply(r,q){
   if(q.day<b[0])return;
   if(q.day>b[0]){const open=stock?q.price:b[4];bars.push([q.day,open,Math.max(open,q.price),Math.min(open,q.price),q.price,0]);return}
   b[4]=q.price;b[2]=Math.max(b[2],q.price);b[3]=Math.min(b[3],q.price);
+}
+
+// SPY for «Одоо» on GitHub Pages: TradingView's public screener answers any site, with prices
+// 15 minutes late. The local server uses Yahoo's current price instead (/api/quick/price).
+export const SPY_DELAY=900;
+const NY=new Intl.DateTimeFormat("en-US",{timeZone:"America/New_York",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+// US session by the New York clock. Exchange holidays are not known here: they show as a session without trades.
+export function usSession(ms){
+  const p=Object.fromEntries(NY.formatToParts(new Date(ms)).map(x=>[x.type,x.value]));
+  if(p.weekday==="Sat"||p.weekday==="Sun")return "closed";
+  const m=Number(p.hour)*60+Number(p.minute);
+  return m>=240&&m<570?"pre":m>=570&&m<960?"regular":m>=960&&m<1200?"post":"closed";
+}
+export async function delayedSpy(){
+  // A plain-text body keeps this a simple request (no CORS preflight).
+  const r=await fetch("https://scanner.tradingview.com/america/scan",{method:"POST",cache:"no-store",signal:AbortSignal.timeout(5000),
+    body:JSON.stringify({symbols:{tickers:["AMEX:SPY"]},columns:["close","premarket_close","postmarket_close"]})});
+  if(!r.ok)throw Error("TradingView "+r.status);
+  const [close,pre,post]=(await r.json())?.data?.[0]?.d||[];
+  // The price is from 15 minutes ago, so its session is the one 15 minutes ago.
+  const state=usSession(Date.now()-SPY_DELAY*1000);
+  const price=state==="pre"&&pre>0?pre:state!=="regular"&&state!=="pre"&&post>0?post:close;
+  if(!(price>0))throw Error("SPY price missing");
+  return {price,state,delayed:true};
 }
 
 // Which rows can move every second in this build.
