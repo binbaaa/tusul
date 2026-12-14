@@ -305,7 +305,7 @@ def write_readme(cfgs, x, years, dev_years, hold, sdev, best, top3, by_year, ran
              "Энэ нь кодын алдаа биш — үр ашигтай зах зээлд хүлээгдэх шударга үр дүн.\n")
 
     L.append("## Арга зүй\n")
-    L.append("- **Зорилт**: `y_t = 1[Open(t+6) > Open(t+1)]` — t өдрийн хаалтын дараа маргаашийн нээлтээр орж, 5 арилжааны өдрийн дараах нээлтээр гарвал өсөх үү. Шинжүүд spyfit.py-тай ижил 18 шинж.")
+    L.append("- **Зорилт**: `y_t = 1[Open(t+6) > Open(t+1)]` — t өдрийн хаалтын дараа маргаашийн нээлтээр орж, 5 арилжааны өдрийн дараах нээлтээр гарвал өсөх үү. Шинжүүд spyfit.py-тай ижил 16 шинж.")
     L.append(f"- **Walk-forward**: тест жил Y бүрт загварыг зөвхөн шошго нь Y эхлэхээс өмнө бүрэн мэдэгдсэн мөрүүдээр сургана (purging — ирээдүйн өгөгдөл орохгүй). "
              f"Тест жилүүд {years[0]}–{years[-1]}, нийт {len(years)} удаа сургана. Сургалтын цонх 3 янз: **бүх түүх**, **сүүлийн 10 жил**, **сүүлийн 5 жил**.")
     L.append("- **Калибровк**: магадлалыг Platt аргаар тест жилийн өмнөх 3 жилийн walk-forward оноогоор тохируулна. AUC-г калибровкгүй түүхий оноогоор тооцно.")
@@ -368,10 +368,22 @@ def write_readme(cfgs, x, years, dev_years, hold, sdev, best, top3, by_year, ran
                               "AUC": t.last5y_auc.map(pct), "Давсан жил /5": t.last5y_years_beat_b0, "Platt налуу": t.platt_slope.map(lambda v: f"{v:+.3f}"), "Өсөх магадлал": t.p_up.map(pct)})) + "\n")
     L.append(f"- Шилдэг 3-ын дундаж: **{pct(fj['ensemble_p_up'])}**. Жишиг B0 (түүхэн давтамж): **{pct(fj['b0_p_up'])}**, B1 (сүүлийн 250 өдөр): **{pct(fj['b1_p_up'])}**.")
     L.append("- Дээрх хэсгүүдэд харагдаж байгаагаар загварууд жишгийг найдвартай давж чадаагүй тул энэ магадлалыг арилжааны дохио гэж бүү ашигла.\n")
+    sp = ROOT / "results" / "spyfit" / "scores.csv"
+    if sp.exists():
+        t = pd.read_csv(sp); b = t[t.Model == "Жишиг"].Brier.iloc[0]
+        L.append("## 6. Хуучин spyfit.py / SPY_10_models.ipynb-ийн шинэчилсэн хувилбар\n")
+        L.append("`ml/spyfit.py`, `ml/SPY_10_models.ipynb` (үүсгэгч: `ml/build_notebook.py`) нь анхны файлуудтай ижил код, 10 загвар, загвар бүрийн 2 тохиргоо. "
+                 "Өгөгдлийг шинэчилж хугацааг урагшлуулсан: тохиргоо сонгох үе 2016–2017, 2019–2020; сургалт 2021 хүртэл; магадлал тохируулах 2021; харьцуулалт **2022–2026** "
+                 "(хуучин нь 2014–2016). Гаралт `ml/results/spyfit/` (scores.csv, params.csv, spy_predictions.csv).\n")
+        t = t.sort_values("Brier")
+        L.append(md(pd.DataFrame({"Загвар": t.Model, "Brier ×100": t.Brier.map(lambda v: f"{v:.3f}"), "Жишгээс": t.Brier.map(lambda v: "—" if v == b else ("сайн" if v < b else "муу")),
+                                  "AUC": t.AUC.map(lambda v: f"{v:.1f}%"), "Acc": t.Acc.map(lambda v: f"{v:.1f}%"), "Bal. acc": t.Bal.map(lambda v: f"{v:.1f}%"), "Өснө гэсэн хувь": t.UpShare.map(lambda v: f"{v:.1f}%")})) + "\n")
+        L.append(f"2022–2026 онд жишгээс (Brier ×100 = {b:.3f}) бага алдаатай загвар: **{int((t.Brier < b).sum())} / {len(t) - 1}**. Бараг бүх загвар өдөр бүр «өснө» гэж хэлж байгаа тул accuracy нь жишигтэй ижил.\n")
     L.append("## Файлууд\n")
     L.append("- `ml/fetch_spy.py` — өгөгдөл татах, `ml/data/manifest.json` — эх сурвалж, мөрийн тоо, SHA-256")
     L.append("- `ml/evaluate.py` — энэ бүх үнэлгээ; `ml/results/yearly_all_configs.csv` — тохиргоо × жил бүрийн хэмжүүр; `configs_dev.csv`; `brier_by_year.csv`, `rank_by_year.csv`; `holdout.csv`; `rolling_reselection.csv`; `final.json`")
-    L.append("- Хуучин `spyfit.py`, `results/` өөрчлөгдөөгүй (түүхэн лавлагаа).")
+    L.append("- `ml/build_notebook.py` → `ml/SPY_10_models.ipynb`, `ml/spyfit.py`, `ml/results/spyfit/` — хуучин файлуудын шинэчилсэн хувилбар")
+    L.append("- Үндсэн хавтасны анхны `spyfit.py`, `SPY_10_models.ipynb`, `results/` өөрчлөгдөөгүй (түүхэн лавлагаа).")
     (ROOT / "README.md").write_text("\n".join(L) + "\n", encoding="utf-8")
 
 if __name__ == "__main__":
