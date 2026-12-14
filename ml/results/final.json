@@ -1,0 +1,51 @@
+{
+ "data_sha": "2afb49cf4e67cb48",
+ "rows": 8461,
+ "data_first": "1993-04-26",
+ "data_last": "2026-12-11",
+ "forecast_for": "2026-12-11",
+ "models": [
+  {
+   "model": "KNN",
+   "params": "k=101",
+   "window": "бүх түүх",
+   "trained_rows": 8461,
+   "trained_until": "2026-12-11",
+   "platt_slope": 0.16847198804155547,
+   "p_up": 0.5736608784096056,
+   "last5y_brier": 0.25034146360599896,
+   "last5y_auc": 0.5470453633079084,
+   "last5y_years_beat_b0": 1
+  },
+  {
+   "model": "Extra Trees",
+   "params": "depth=4, leaf=60",
+   "window": "бүх түүх",
+   "trained_rows": 8461,
+   "trained_until": "2026-12-11",
+   "platt_slope": 0.10961445563797183,
+   "p_up": 0.5741769077403404,
+   "last5y_brier": 0.25109954665961526,
+   "last5y_auc": 0.5349632008564165,
+   "last5y_years_beat_b0": 1
+  },
+  {
+   "model": "LightGBM",
+   "params": "leaves=4, depth=2, lr=0.1",
+   "window": "бүх түүх",
+   "trained_rows": 8461,
+   "trained_until": "2026-12-11",
+   "platt_slope": 0.14214212811788657,
+   "p_up": 0.5578888603552431,
+   "last5y_brier": 0.2510245485732039,
+   "last5y_auc": 0.559285427539141,
+   "last5y_years_beat_b0": 1
+  }
+ ],
+ "ensemble_p_up": 0.5685755488350631,
+ "b0_p_up": 0.5785368159791987,
+ "b1_p_up": 0.52,
+ "configs": 162,
+ "fits": 3888,
+ "seconds": 43
+}
