@@ -73,20 +73,12 @@ function closeCast(r,c){
  <div class="model-row"><div><strong>Дээгүүр хаах</strong><small>Өмнөх хаалтаас өндөр хаах магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Доогуур / хэвээр ${num(100-up,1)}%</small></div>
  <p class="close-meta">Хүлээгдэх өөрчлөлт <b class="${sign(move)}">${percent(move)}</b> (${gap<0?"−":"+"}${price(r,Math.abs(gap))}) · ердийн хэлбэлзэл ${price(r,c.low)} – ${price(r,c.high)}${c.accuracy===null?"":`. Сүүлийн ${num(c.tested,0)} арилжааны өдрийн шалгалтад чиглэлийг ${num(c.accuracy*100,1)}% зөв таасан.`}</p></div>`;
 }
-// The plain baseline the models are judged against, and the honest test result (ml/evaluate.py).
-function modelBaseline(f){
- if(!Number.isFinite(f.baseline))return "";
- const e=f.evaluation;
- return `<div class="model-base"><span><i></i>Жишиг · түүхэн өсөлтийн давтамж</span><b>${num(f.baseline*100,1)}%</b></div>`+
- (e&&!e.beats_baseline?`<div class="model-warn">${icon("info",14)}<span>${e.rolling.first}–${e.rolling.last} оны шалгалтад загварууд энэ жишгээс илүү таамаглаж чадаагүй (${e.rolling.years} жилээс ${e.rolling.beat}-д л давсан). Арилжааны дохио гэж бүү ашигла.</span></div>`:"");
-}
 function modelPanel(r,state){
  const f=state.forecast;
  if(r.id!=="SPY"||!f)return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2></div><div class="model-empty">${icon("layers",30)}<h3>${r.id==="SPY"?"Өгөгдөл хүрэлцэхгүй":"SPY дээр сургасан 3 загвар"}</h3><p>${r.id==="SPY"?"Хаагдсан өдрүүдийн ханшаа шинэчилж дахин оролдоно уу.":ticker(r)+"-д зориулсан загвар хараахан сургаагүй. Энэ хөрөнгийн бодит хөдөлгөөнийг графикаас харж болно."}</p>${r.id!=="SPY"?'<button class="button" data-detail="SPY">SPY-ийн шинжилгээ</button>':""}</div></section>`;
  return `<section class="panel models"><div class="panel-cap"><h2>${icon("cpu",18)}Загварын таамаг</h2><span class="unit-chip">SPY</span></div>
  <div class="model-intro"><b>5 арилжааны өдрийн чиглэл</b><span>${shortDate(f.asOf)}-ны хаалтаар тооцов</span></div>
- ${f.models.map(m=>{const up=Math.round(m.up*1000)/10,down=100-up;return `<div class="model-row"><div><strong>${esc(m.name)}</strong><small>Өсөх магадлал${Number.isFinite(m.auc)?` · сүүлийн 5 жилд AUC ${num(m.auc,1)}%`:""}</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track">${Number.isFinite(f.baseline)?`<em style="left:${f.baseline*100}%"></em>`:""}<i style="width:${up}%"></i></div><small class="model-down">Буурах / хэвээр ${num(down,1)}%</small></div>`}).join("")}
- ${modelBaseline(f)}
+ ${f.models.map(m=>{const up=Math.round(m.up*1000)/10,down=100-up;return `<div class="model-row"><div><strong>${esc(m.name)}</strong><small>Өсөх магадлал</small></div><b class="model-p">${num(up,1)}%</b><div class="prob-track"><i style="width:${up}%"></i></div><small class="model-down">Буурах / хэвээр ${num(down,1)}%</small></div>`}).join("")}
  <div class="model-note"><span>Дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл.</span><button data-do="model-info">${icon("info",14)} Загварын тухай</button></div>
  ${f.close?closeCast(r,f.close):""}
  <button class="overlay-link" data-do="overlay">${icon("tab",16)} Сонгосон таб дээр харуулах</button></section>`;

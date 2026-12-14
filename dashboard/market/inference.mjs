@@ -23,40 +23,29 @@ export function featureVector(bars) {
     stdReturn(5),volume/mean(volumes.slice(-5)),stdReturn(20),volume/mean(volumes.slice(-20)),
     ret(volume,volumes.at(-2))
   ];
-  return values.every(Number.isFinite) ? values : null;
+  return values.every(Number.isFinite) ? values.map(Math.fround) : null;
 }
-function traverse(tree,values,strict) {
+function traverse(tree,values,boosted) {
   let node=tree[0];
   while(node.length>1){
     const [feature,cut,left,right]=node;
-    node=tree[(strict ? values[feature]<Math.fround(cut) : values[feature]<=cut)?left:right];
+    const lower=boosted ? values[feature]<Math.fround(cut) : values[feature]<=cut;
+    node=tree[lower?left:right];
   }
   return node[0];
-}
-const clip = p => Math.max(1e-6,Math.min(1-1e-6,p));
-// Probability of "up" from one exported model, before calibration (same as the Python model's predict_proba).
-function rawUp(model,values) {
-  if(model.kind==="knn"){
-    const z=values.map((v,i)=>(v-model.mean[i])/model.scale[i]);
-    const d=model.X.map((row,i)=>[row.reduce((s,v,j)=>s+(v-z[j])**2,0),i]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
-    return mean(d.slice(0,model.k).map(([,i])=>model.y[i]));
-  }
-  if(model.kind==="lgbm") return logistic(model.trees.reduce((s,t)=>s+traverse(t,values,false),0));
-  if(typeof model.base==="number") return logistic(logit(model.base)+model.trees.reduce((s,t)=>s+traverse(t,values.map(Math.fround),true),0));
-  return mean(model.trees.map(t=>traverse(t,values.map(Math.fround),false)));
-}
-export function probabilities(values) {
-  return snapshot.models.map(model=>{
-    const [mu,scale,weight,intercept]=model.calibration;
-    const up=logistic((logit(clip(rawUp(model,values)))-mu)/scale*weight+intercept);
-    return {name:model.name,up,auc:model.auc,brier:model.brier,beat:model.beat,config:model.config};
-  });
 }
 export function forecast(series) {
   if(!series || series.id!=="SPY") return null;
   const bars=series.bars.filter(b=>b[0]<=series.lastComplete);
   const values=featureVector(bars);
   if (!values) return null;
-  const meta=snapshot.meta??null;
-  return {symbol:"SPY", asOf:bars.at(-1)[0], horizon:5, models:probabilities(values), baseline:meta?.baseline??null, evaluation:meta};
+  const models=snapshot.models.map(model=>{
+    const boosted=typeof model.base==="number";
+    const scores=model.trees.map(tree=>traverse(tree,values,boosted));
+    const raw=boosted ? logistic(logit(model.base)+scores.reduce((a,b)=>a+b,0)) : mean(scores);
+    const [mu,scale,weight,intercept]=model.calibration;
+    const up=logistic((logit(Math.max(1e-6,Math.min(1-1e-6,raw)))-mu)/scale*weight+intercept);
+    return {name:model.name,up,auc:model.auc};
+  });
+  return {symbol:"SPY", asOf:bars.at(-1)[0], horizon:5, models};
 }
