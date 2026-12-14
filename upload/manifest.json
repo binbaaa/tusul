@@ -1,0 +1,19 @@
+{
+ "source": "Yahoo Finance chart API (SPY, 1d, unadjusted OHLC)",
+ "fetched_utc": "2026-12-14T05:58:52Z",
+ "rows": 8526,
+ "first": "1993-01-29",
+ "last": "2026-12-11",
+ "dropped_bad_ohlc": 0,
+ "overlap_with_previous_csv": {
+  "rows": 6843,
+  "only_in_old": 0,
+  "max_rel_diff": {
+   "Open": 0.0,
+   "High": 0.0,
+   "Low": 0.0,
+   "Close": 0.0
+  }
+ },
+ "sha256": "22787890ec338de8f7793dd25953c776cdbba8d9a504a71ee4c4e0c986811139"
+}

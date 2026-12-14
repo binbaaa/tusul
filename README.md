@@ -10,19 +10,25 @@ Repository-г татаж задлаад `spyfit.py` байгаа хавтсан�
 conda create -n spy-training python=3.12 pip -y
 conda activate spy-training
 python -m pip install -r requirements.txt
-python spyfit.py
+python fetch_spy.py       # SPY өгөгдлийг өнөөдөр хүртэл шинэчлэх
+python build_notebook.py  # SPY_10_models.ipynb-ийг шинэ өгөгдлөөр ажиллуулах
+python spyfit.py          # 10 загвар × олон тохиргоо × жил бүрийн walk-forward үнэлгээ
 ```
+
+## Үр дүн
+
+**Бүх үзүүлэлт, загвар, тохиргоо, жил бүрийн эрэмбэ: [`results/README.md`](results/README.md).** Товчоор: 10 загварыг 162 тохиргоогоор (3 сургалтын цонх) 2003–2026 оны жил бүр дээр шалгахад аль ч тохиргоо «SPY-ийн түүхэн өсөлтийн давтамж» гэсэн энгийн жишгээс найдвартай илүү таамаглаж чадаагүй.
 
 ## Файлууд
 
-- `spyfit.py` — шинж үзүүлэлт бэлтгэх, 10 загварын тохиргоог харьцуулах, өсөх магадлалыг тохируулах, үнэлэх сургалтын код.
-- `upload/SPY.csv` — сургалтад ашигласан SPY-ийн өдрийн үнэ, арилжааны хэмжээ.
-- `SPY_10_models.ipynb` — сургалтын код болон хадгалсан гаралтыг хамтад нь үзэх Notebook.
-- `results/params.csv` — загвар бүрийн туршсан болон сонгосон тохиргоо.
-- `results/scores.csv` — 2014–2016 оны 750 өдрийн харьцуулалтын үзүүлэлтүүд. Brier оноо бага байх тусам сайн.
-- `results/spy_predictions.csv` — тухайн өдөр бүрийн бодит чиглэл, загвар бүрийн өсөх магадлал (0–1).
+- `fetch_spy.py` — SPY-ийн өдрийн үнийг Yahoo-оос татаж `upload/SPY.csv`-г шинэчилнэ. `upload/manifest.json`-д эх сурвалж, мөрийн тоо, SHA-256.
+- `upload/SPY.csv` — SPY-ийн өдрийн үнэ, арилжааны хэмжээ (1993 – 2026-12).
+- `spyfit.py` — 10 загварыг олон тохиргоо, 3 сургалтын цонхоор walk-forward аргаар сургаж үнэлэх, жишигтэй харьцуулах, он болон бусад үзүүлэлтээр эрэмбэлж шилдгийг сонгох, `results/README.md` бичих код.
+- `SPY_10_models.ipynb` — анхны notebook-ийн код (загвар бүрийн 2 тохиргоо), шинэ өгөгдөл, 2022–2026 оны харьцуулалт. `build_notebook.py` ажиллуулж гаралттай нь үүсгэнэ.
+- `results/scores.csv`, `params.csv`, `spy_predictions.csv` — notebook-ийн үр дүн (2022–2026).
+- `results/yearly_all_configs.csv`, `configs_dev.csv`, `brier_by_year.csv`, `rank_by_year.csv`, `holdout.csv`, `rolling_reselection.csv`, `final.json` — `spyfit.py`-ийн үр дүн.
 
-Сургалтыг дахин ажиллуулахад гурван CSV үр дүн төслийн үндсэн хавтсанд үүснэ. Анхны туршилтын үр дүнг `results/` хавтсаас харж болно.
+2020 оны анхны код, өгөгдөл, үр дүн git-ийн түүхэнд хадгалагдсан (commit 05788cc).
 
 ## Зах зээлийн dashboard
 

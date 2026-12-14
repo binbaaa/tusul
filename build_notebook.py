@@ -1,24 +1,24 @@
-"""Хуучин SPY_10_models.ipynb / spyfit.py-ийн шинэчилсэн хувилбарыг үүсгэж ажиллуулна.
+"""SPY_10_models.ipynb-ийг шинэ өгөгдлөөр ажиллуулж, нүд бүрийн гаралттай нь үүсгэнэ.
 
 Код, 10 загвар, тохиргоо, хэмжүүр, гаралтын файлууд хуучинтайгаа ижил. Өөрчлөгдсөн нь:
-  - өгөгдөл: ml/data/SPY.csv (1993 – 2026-12, ml/fetch_spy.py татна)
+  - өгөгдөл: upload/SPY.csv (1993 – 2026-12, fetch_spy.py шинэчилнэ)
   - хугацаа урагшилсан: тохиргоо сонгох 2 үе 2016–2017, 2019–2020; сургалт 2021 хүртэл,
     магадлал тохируулах 2021, харьцуулалт 2022 – 2026 (хуучин нь 2014–2016)
-  - гаралт ml/results/spyfit/ руу; сүүлийн нүд шилдэг загварыг жишигтэй харьцуулна.
+  - сүүлийн нүд шилдэг загварыг жишигтэй харьцуулна.
 
-Ажиллуулах (ml/ хавтаснаас эсвэл үндсэн хавтаснаас):  python ml/build_notebook.py
-Бичнэ: ml/SPY_10_models.ipynb (нүд бүрийн гаралттай), ml/spyfit.py, ml/results/spyfit/*.csv
+Ажиллуулах:  python build_notebook.py
+Бичнэ: SPY_10_models.ipynb (нүд бүрийн гаралттай), results/scores.csv, params.csv, spy_predictions.csv
 """
 import contextlib, io, json, os, sys
 from pathlib import Path
 
-ML = Path(__file__).resolve().parent
+ML = Path(__file__).resolve().parent  # repository root
 
 CELLS = [
 ("md", """# SPY үнийн чиглэлийг таамаглах 10 загварын сургалт (шинэчилсэн)
 DS-2203 · Э. Доржбат, Б. Ирмүүн, Б. Бямбаноров
 
-Дараагийн арилжааны өдрийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл SPY-ийн үнэ өсөх эсэхийг таамаглав. Анхны `SPY_10_models.ipynb`-тэй ижил код, загвар, тохиргоо. Өгөгдлийг 2026 оны 12-р сар хүртэл шинэчилж, хугацааг урагшлуулсан. Нүд бүрийн доор тухайн кодын ажилласан үр дүнг хадгалсан."""),
+Дараагийн арилжааны өдрийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл SPY-ийн үнэ өсөх эсэхийг таамаглав. 2020 оны анхны хувилбартай ижил код, загвар, тохиргоо. Өгөгдлийг 2026 оны 12-р сар хүртэл шинэчилж, хугацааг урагшлуулсан. Нүд бүрийн доор тухайн кодын ажилласан үр дүнг хадгалсан."""),
 ("md", "## Ашигласан сангууд"),
 ("code", """import numpy as np
 import pandas as pd
@@ -36,8 +36,8 @@ from lightgbm import LGBMClassifier
 import json
 from pathlib import Path
 from threadpoolctl import threadpool_limits"""),
-("md", "## SPY.csv уншиж, давхардсан огноо болон үнийн утгыг шалгах\n`ml/data/SPY.csv`-г `ml/fetch_spy.py` Yahoo-оос татсан. Хуучин `upload/SPY.csv`-тэй давхцах 6843 өдөр яг таарна (`ml/data/manifest.json`)."),
-("code", """raw = pd.read_csv('data/SPY.csv', parse_dates=['Date']).sort_values('Date').set_index('Date')
+("md", "## SPY.csv уншиж, давхардсан огноо болон үнийн утгыг шалгах\n`upload/SPY.csv`-г `fetch_spy.py` Yahoo-оос 2026 оны 12-р сар хүртэл шинэчилсэн. 2020 оны анхны файлтай давхцах 6843 өдөр яг таарна (`upload/manifest.json`)."),
+("code", """raw = pd.read_csv('upload/SPY.csv', parse_dates=['Date']).sort_values('Date').set_index('Date')
 o, h, l, c, v = (raw[k] for k in ['Open', 'High', 'Low', 'Close', 'Volume'])
 assert raw.index.is_unique and raw.notna().all().all()
 assert (l <= raw[['Open', 'Close']].min(axis=1)).all() and (h >= raw[['Open', 'Close']].max(axis=1)).all()
@@ -121,7 +121,7 @@ with threadpool_limits(limits=2):
     rows.append(['Жишиг', *metrics(val.target, p)])
 print(pd.DataFrame(pars, columns=['Model','A','B','Brier A × 100','Brier B × 100','Chosen']).round(3).to_string(index=False))"""),
 ("md", "## Харьцуулалтын үеийн үр дүн болон өдөр бүрийн таамгийг хадгалах"),
-("code", """out = Path('results/spyfit'); out.mkdir(parents=True, exist_ok=True)
+("code", """out = Path('results'); out.mkdir(exist_ok=True)
 scores = pd.DataFrame(rows, columns=['Model', 'Acc', 'Bal', 'Prec', 'Up', 'Down', 'F1', 'AUC', 'Brier', 'GeoP', 'UpShare'])
 scores.to_csv(out / 'scores.csv', index=False)
 pp.to_csv(out / 'spy_predictions.csv')
@@ -157,8 +157,6 @@ def run():
     nb = {"cells": nb_cells, "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
           "language_info": {"name": "python", "version": sys.version.split()[0]}}, "nbformat": 4, "nbformat_minor": 5}
     (ML / "SPY_10_models.ipynb").write_text(json.dumps(nb, ensure_ascii=False, indent=1), encoding="utf-8")
-    (ML / "spyfit.py").write_text('"""spyfit.py-ийн шинэчилсэн хувилбар (ml/build_notebook.py үүсгэсэн; SPY_10_models.ipynb-тай ижил код).\nАжиллуулах: ml/ хавтаснаас  python spyfit.py"""\n'
-                                  + "\n\n".join(code) + "\n", encoding="utf-8")
 
 if __name__ == "__main__":
     run()

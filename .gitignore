@@ -1,1 +1,3 @@
 dashboard/_site/
+results/oof_*.pkl
+__pycache__/

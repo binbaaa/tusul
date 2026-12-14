@@ -1,7 +1,7 @@
-"""SPY-ийн өдрийн OHLCV-г Yahoo-оос 1993-аас өнөөдөр хүртэл татаж ml/data/SPY.csv-д бичнэ.
+"""SPY-ийн өдрийн OHLCV-г Yahoo-оос 1993-аас өнөөдөр хүртэл татаж upload/SPY.csv-г шинэчилнэ.
 
-Хуучин upload/SPY.csv-тэй (1993–2020-04) давхцах хугацаанд таарч байгааг шалгаж, manifest.json-д
-эх сурвалж, огноо, мөрийн тоо, SHA-256-г бичнэ. Ажиллуулах: python ml/fetch_spy.py
+Одоо байгаа upload/SPY.csv-тэй давхцах хугацаанд таарч байгааг шалгаж, upload/manifest.json-д
+эх сурвалж, огноо, мөрийн тоо, SHA-256-г бичнэ. Ажиллуулах: python fetch_spy.py
 """
 import hashlib, json, time, warnings, urllib.request, datetime as dt
 from pathlib import Path
@@ -36,15 +36,15 @@ if __name__ == "__main__":
     d = fetch()
     nbad = check(d)
     d = d[~((d.Low > d[["Open", "Close"]].min(axis=1) + 1e-6) | (d.High < d[["Open", "Close"]].max(axis=1) - 1e-6))]
-    out = ROOT / "data" / "SPY.csv"
+    out = ROOT / "upload" / "SPY.csv"
+    old = pd.read_csv(out, parse_dates=["Date"])
     d.to_csv(out, index=False)
-    old = pd.read_csv(ROOT.parent / "upload" / "SPY.csv", parse_dates=["Date"])
     new = d.assign(Date=pd.to_datetime(d.Date))
     m = old.merge(new, on="Date", suffixes=("_old", "_new"))
     rel = {k: float(np.nanmax(np.abs(m[k + "_new"] / m[k + "_old"] - 1))) for k in ["Open", "High", "Low", "Close"]}
     manifest = {"source": "Yahoo Finance chart API (SPY, 1d, unadjusted OHLC)", "fetched_utc": dt.datetime.utcnow().isoformat(timespec="seconds") + "Z",
                 "rows": len(d), "first": str(d.Date.iloc[0]), "last": str(d.Date.iloc[-1]), "dropped_bad_ohlc": nbad,
-                "overlap_with_upload_csv": {"rows": len(m), "only_in_old": int(len(old) - len(m)), "max_rel_diff": rel},
+                "overlap_with_previous_csv": {"rows": len(m), "only_in_old": int(len(old) - len(m)), "max_rel_diff": rel},
                 "sha256": hashlib.sha256(out.read_bytes()).hexdigest()}
-    (ROOT / "data" / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
+    (ROOT / "upload" / "manifest.json").write_text(json.dumps(manifest, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(manifest, indent=1, ensure_ascii=False))
