@@ -3,23 +3,24 @@
 //   the step ends, repeat until stopped. Locally the price is Yahoo's current one (/api/quick/price); on GitHub Pages
 //   it is TradingView's, 15 minutes late, unless the Талбар extension is installed and hands over Yahoo's live price.
 //   The run is also published to the extension, which shows it on the SPY chart and can start or stop it.
-// Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices.
+// Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices,
+//   with the step typed as hours, minutes and seconds the same way (1 minute – 24 hours).
 import {icon,esc,num} from "./view.js";
 import {api,STATIC} from "./site.js";
 import {delayedSpy,SPY_DELAY} from "./live.js";
-import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,RES,playStep,summarize} from "./quick-model.js";
+import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,playStep,summarize} from "./quick-model.js";
 
-const STEPS=[5,10,30,60,300,900,1800,3600,86400];
-const PAST_OK=s=>s>=60, LIVE_MIN=5, LIVE_MAX=86400;
+const LIVE_MIN=5, LIVE_MAX=86400, PAST_MIN=60, PAST_MAX=86400;
 const SPEEDS=[[1000,"1 алхам / сек"],[200,"5 алхам / сек"],[50,"20 алхам / сек"],[0,"Бүгдийг шууд"]];
-const AVAIL={60:"сүүлийн 30 хоног",300:"сүүлийн 60 хоног",900:"сүүлийн 60 хоног",1800:"сүүлийн 60 хоног",3600:"сүүлийн 2 жил",86400:"1993 оноос хойш"};
+// How far back the bars behind a step go (see trainPlan).
+const AVAIL={"1m":"сүүлийн 30 хоног","5m":"сүүлийн 60 хоног","1h":"сүүлийн 2 жил","1d":"1993 оноос хойш"};
 const MARKET={pre:"Арилжааны өмнөх цаг",regular:"Үндсэн арилжаа",post:"Арилжааны дараах цаг",closed:"Зах зээл хаалттай"};
 const UB=8*3600; // Mongolia keeps UTC+8 all year.
 const TABLE_ROWS=150, CHART_STEPS=300, INSTANT_MAX=60000;
 
 const ago=new Date(Date.now()+UB*1000-7*86400000);
 const q={
- mode:"live",liveStep:5,liveHMS:{h:0,m:0,s:5},pastStep:300,
+ mode:"live",liveStep:5,liveHMS:{h:0,m:0,s:5},pastStep:300,pastHMS:{h:0,m:5,s:0},
  past:{y:ago.getUTCFullYear(),mo:ago.getUTCMonth()+1,d:ago.getUTCDate(),h:22,mi:30,speed:200},
  runs:{live:null,past:null}
 };
@@ -136,22 +137,26 @@ function heroFor(p,label,sub){
 
 /* ---------- Одоо ---------- */
 // Typed span for Одоо: hours, minutes, seconds (no date: the run always starts now).
-function liveTyped(){
- const v=["h","m","s"].map(k=>q.liveHMS[k]);
+function typedSpan(H,min,max,short){
+ const v=["h","m","s"].map(k=>H[k]);
  if(v.some(x=>!Number.isInteger(x)||x<0))return {error:"Цаг, минут, секундэд 0 буюу эерэг бүхэл тоо бичнэ."};
  if(v[1]>59||v[2]>59)return {error:"Минут, секунд 0–59 хооронд байна."};
  const s=v[0]*3600+v[1]*60+v[2];
- if(s<LIVE_MIN)return {error:"Хамгийн богино нь 5 секунд."};
- if(s>LIVE_MAX)return {error:"Хамгийн урт нь 24 цаг."};
+ if(s<min)return {error:short};
+ if(s>max)return {error:"Хамгийн урт нь 24 цаг."};
  return {step:s};
 }
-function setLiveStep(s){q.liveStep=s;const [h,m,sec]=hms(s);q.liveHMS={h,m,s:sec}}
-function liveFields(on){
- const H=q.liveHMS,t=liveTyped();
- const field=(id,label,value,max)=>`<label class="q-num" style="--w:4.4em">${label}<input type="number" id="q-l${id}" value="${Number.isFinite(value)?value:""}" min="0" max="${max}" inputmode="numeric" ${on?"disabled":""}></label>`;
+const liveTyped=()=>typedSpan(q.liveHMS,LIVE_MIN,LIVE_MAX,"Хамгийн богино нь 5 секунд.");
+// Past prices are 1-minute bars at the finest, so a past step is at least 1 minute.
+const pastTyped=()=>typedSpan(q.pastHMS,PAST_MIN,PAST_MAX,"Түүхэн ханш хамгийн нарийндаа 1 минутынх тул хамгийн богино нь 1 минут.");
+// Hours / minutes / seconds inputs; ids q-<p><h|m|s>, p = "l" (Одоо) or "p" (Түүхэн хугацаа).
+function spanFields(p,H,t,off){
+ const field=(id,label,value,max)=>`<label class="q-num" style="--w:4.4em">${label}<input type="number" id="q-${p}${id}" value="${Number.isFinite(value)?value:""}" min="0" max="${max}" inputmode="numeric" ${off?"disabled":""}></label>`;
  return `<div class="q-when"><span class="q-when-label">Хэдий хугацааг таамаглах вэ?</span><div class="q-fields">${field("h","Цаг",H.h,24)}${field("m","Минут",H.m,59)}${field("s","Секунд",H.s,59)}</div>
- <small id="q-lhint">${t.error?`<span class="negative">${esc(t.error)}</span>`:"Нэг алхам: "+span(t.step)}</small></div>`;
+ <small id="q-${p}hint">${t.error?`<span class="negative">${esc(t.error)}</span>`:"Нэг алхам: "+span(t.step)}</small></div>`;
 }
+function setLiveStep(s){q.liveStep=s;const [h,m,sec]=hms(s);q.liveHMS={h,m,s:sec}}
+const liveFields=on=>spanFields("l",q.liveHMS,liveTyped(),on);
 function liveNote(){
  return `<b>Эхлүүлэх</b> дармагц одоогийн үнээс дараагийн ${spanAs(q.liveStep,"dat")} SPY өсөх эсвэл буурах магадлал шууд гарна. ${spanAs(q.liveStep,"gen")} дараа таамгаа бодит үнэтэй тулгаж, загвар үр дүнгээсээ суралцаад дараагийн ${spanAs(q.liveStep,"acc")} тооцно. <b>Зогсоох</b> дартал давтана.${STATIC?" Энэ вэб хувилбарт SPY-ийн ханшийг TradingView-ээс <b>15 минутын хоцролттой</b> авна. Талбарын өргөтгөл суусан бол Yahoo-ийн бодит цагийн ханшийг өргөтгөлөөр авна.":""}${ext.on?" <b>Талбарын өргөтгөлтэй холбоотой:</b> энд эсвэл өргөтгөл дээр асаахад хоёулаа асаж (тооцоо SPY-ийн графикийн буланд харагдана), унтраахад хоёулаа унтарна.":""}`;
 }
@@ -313,13 +318,17 @@ function pastControls(){
  const P=q.past,r=q.runs.past,t=typedTime();
  const field=(id,label,value,min,max,w)=>`<label class="q-num" style="--w:${w}">${label}<input type="number" id="q-${id}" value="${value}" min="${min}" max="${max}" inputmode="numeric" ${r?.running?"disabled":""}></label>`;
  const ny=t.sec?`Нью-Йоркийн цагаар ${stamp(t.sec*1000,{zone:"America/New_York"})}`:`<span class="negative">${esc(t.error)}</span>`;
- return `<div class="q-controls">${stepSelect(PAST_OK,r?.running)}
+ return `<div class="q-controls">${spanFields("p",q.pastHMS,pastTyped(),r?.running)}
  <div class="q-when"><span class="q-when-label">Эхлэх мөч (УБ цагаар)</span><div class="q-fields">
  ${field("y","Он",P.y,1993,new Date().getUTCFullYear(),"6.2em")}${field("mo","Сар",P.mo,1,12,"4.2em")}${field("d","Өдөр",P.d,1,31,"4.2em")}${field("h","Цаг",P.h,0,23,"4.2em")}${field("mi","Минут",P.mi,0,59,"4.2em")}</div>
  <small id="q-ny">${ny}</small></div>
  <label>Тоглуулах хурд<select id="q-speed">${SPEEDS.map(([v,n])=>`<option value="${v}" ${P.speed===v?"selected":""}>${n}</option>`).join("")}</select></label>
  ${r?.running?`<button class="button q-stop" data-q="stop">${icon("pause",16)} Зогсоох</button>`:`${r&&!r.done?`<button class="button" data-q="past-resume">${icon("bolt",16)} Үргэлжлүүлэх</button>`:""}<button class="primary q-go" data-q="past-start">${icon("bolt",16)} ${r?"Дахин эхлүүлэх":"Эхлүүлэх"}</button>`}</div>
- <p class="field-note">Тухайн мөчөөс эхлэн ${span(q.pastStep)} тутамд дараагийн ${spanAs(q.pastStep,"dat")} өсөх магадлалыг тооцож, бодит үнэтэй тулгана. Загвар зөвхөн тэр мөчөөс <b>өмнөх</b> өгөгдлөөр сурна. «${stepName(q.pastStep)}» алхамд өгөгдөл ${AVAIL[q.pastStep]} бий. Хуучин он сонгох бол «1 өдөр» алхам ашиглана.</p>`;
+ <p class="field-note" id="q-pnote">${pastNote()}</p>`;
+}
+function pastNote(){
+ const s=q.pastStep,{res}=trainPlan(s);
+ return `Тухайн мөчөөс эхлэн ${span(s)} тутамд дараагийн ${spanAs(s,"dat")} өсөх магадлалыг тооцож, бодит үнэтэй тулгана. Жишээ нь 0·3·0 гэж бичвэл сонгосон өдрийн тэр цагаас эхлэн 3 минутын дараах, 2·0·0 бол 2 цагийн дараах чиглэлийг таамаглана. Загвар зөвхөн тэр мөчөөс <b>өмнөх</b> өгөгдлөөр сурна. «${stepName(s)}» алхамд өгөгдөл ${AVAIL[res]} бий${res==="1h"&&s>3600?" (арилжааны цагаар тоолно, шөнийг алгасна)":""}. Хуучин он сонгох бол 24·0·0 (1 өдөр) эсвэл бүхэл цагийн алхам ашиглана.`;
 }
 function pastOut(){
  const r=q.runs.past;
@@ -332,18 +341,22 @@ function pastOut(){
  return results(r,hero,status);
 }
 async function pastStart(){
+ const typed=pastTyped();
+ if(typed.error){const hint=document.getElementById("q-phint");if(hint)hint.innerHTML=`<span class="negative">${esc(typed.error)}</span>`;return}
  stopAll();
+ setPastStep(typed.step);
  const t=typedTime(),step=q.pastStep,token=Symbol();
  const r=q.runs.past={kind:"past",step,token,steps:[],running:false,loading:true,trained:0,note:"",T:t.sec};
  if(t.error){r.error=t.error;r.loading=false;paintAll();return}
  if(t.sec>Date.now()/1000){r.error="Ирээдүйн цаг сонгосон байна. Өнгөрсөн мөч оруулна уу.";r.loading=false;paintAll();return}
  paintAll();
  let segs;
- try{segs=seriesFor(await loadBars(RES[step]),step)}catch(e){r.error=e.message||"Түүхэн ханш авч чадсангүй.";r.loading=false;paintAll();return}
+ const {base,res}=trainPlan(step);
+ try{segs=trainSeries(await loadBars(res),base,res)}catch(e){r.error=e.message||"Түүхэн ханш авч чадсангүй.";r.loading=false;paintAll();return}
  if(r.token!==token)return;
  const first=segs[0]?.t[0];
  if(!first||t.sec<first-step){
-   r.error=`«${stepName(step)}» алхамд түүхэн ханш ${first?stamp(first*1000):"—"}-аас хойш л бий (${AVAIL[step]}). Илүү хуучин мөчид ${step<3600?"«1 цаг» (2 жил) эсвэл ":""}«1 өдөр» (1993 оноос) алхам сонгоно уу.`;
+   r.error=`«${stepName(step)}» алхамд түүхэн ханш ${first?stamp(first*1000):"—"}-аас хойш л бий (${AVAIL[res]}). Илүү хуучин мөчид ${res!=="1h"&&res!=="1d"?"бүхэл цагийн (2 жил) эсвэл ":""}24 цагийн (1993 оноос) алхам сонгоно уу.`;
    r.loading=false;paintAll();return;
  }
  let cursor=null;
@@ -380,11 +393,9 @@ function pastPlay(r,token){
  tick();
 }
 
+function setPastStep(s){q.pastStep=s;const [h,m,sec]=hms(s);q.pastHMS={h,m,s:sec}}
+
 /* ---------- panel ---------- */
-function stepSelect(ok,disabled){
- const cur=q.pastStep;
- return `<label>Хэдий хугацааг таамаглах вэ?<small>нэг алхмын урт</small><select id="q-step" ${disabled?"disabled":""}>${STEPS.filter(ok).map(s=>`<option value="${s}" ${cur===s?"selected":""}>${stepName(s)}</option>`).join("")}</select></label>`;
-}
 function stopAll(){
  clearTimeout(timer);clearInterval(clock);timer=clock=null;
  for(const r of Object.values(q.runs)){
@@ -427,13 +438,17 @@ function quickClick(el){
 }
 function quickChange(t){
  const P=q.past,map={"q-y":"y","q-mo":"mo","q-d":"d","q-h":"h","q-mi":"mi"};
- if(t.id==="q-step"){q.pastStep=Number(t.value);paintAll()}
- const live={"q-lh":"h","q-lm":"m","q-ls":"s"};
- if(live[t.id]){
-   q.liveHMS[live[t.id]]=t.value===""?0:Number(t.value);
-   const r=liveTyped(),hint=document.getElementById("q-lhint"),chip=document.querySelector("#quick .unit-chip");
+ const hmsId=/^q-([lp])([hms])$/.exec(t.id);
+ if(hmsId){
+   const live=hmsId[1]==="l";
+   (live?q.liveHMS:q.pastHMS)[hmsId[2]]=t.value===""?0:Number(t.value);
+   const r=live?liveTyped():pastTyped(),hint=document.getElementById(`q-${hmsId[1]}hint`),chip=document.querySelector("#quick .unit-chip");
    if(hint)hint.innerHTML=r.error?`<span class="negative">${esc(r.error)}</span>`:"Нэг алхам: "+span(r.step);
-   if(!r.error){q.liveStep=r.step;if(chip)chip.textContent="SPY · "+span(r.step);const note=document.getElementById("q-lnote");if(note)note.innerHTML=liveNote()}
+   if(!r.error){
+     if(live)q.liveStep=r.step;else q.pastStep=r.step;
+     if(chip)chip.textContent="SPY · "+span(r.step);
+     const note=document.getElementById(live?"q-lnote":"q-pnote");if(note)note.innerHTML=live?liveNote():pastNote();
+   }
  }
  if(t.id==="q-speed")P.speed=Number(t.value);
  if(map[t.id]){
