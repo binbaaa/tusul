@@ -15,10 +15,10 @@ globalThis.TalbarTools={
    return /^\/chart(?:\/|$)/.test(u.pathname)&&/^(?:(?:NYSEARCA|AMEX|ARCA):)?SPY(?:[\s·,|]|$)/i.test(title.trim());
  },
  clean(f){
-   const names=["Extra Trees","XGBoost","Random Forest"];
+   // Any three models the dashboard publishes (ml/evaluate.py reselects them), plus the baseline they are judged against.
    if(f?.symbol!=="SPY"||f.horizon!==5||!/^\d{4}-\d{2}-\d{2}$/.test(f.asOf)||!Array.isArray(f.models)||f.models.length!==3)return null;
-   const models=names.map(name=>f.models.find(m=>m?.name===name));
-   if(!models.every(m=>m&&Number.isFinite(m.up)&&m.up>=0&&m.up<=1))return null;
-   return {symbol:"SPY",horizon:5,asOf:f.asOf,models:models.map(({name,up})=>({name,up}))};
+   const ok=v=>Number.isFinite(v)&&v>=0&&v<=1;
+   if(!f.models.every(m=>m&&typeof m.name==="string"&&/^[\w .-]{1,40}$/.test(m.name)&&ok(m.up)))return null;
+   return {symbol:"SPY",horizon:5,asOf:f.asOf,models:f.models.map(({name,up})=>({name,up})),baseline:ok(f.baseline)?f.baseline:null,beats:f.beats??f.evaluation?.beats_baseline!==false};
  }
 };

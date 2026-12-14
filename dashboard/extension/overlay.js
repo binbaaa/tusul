@@ -26,6 +26,12 @@
      values.textContent=(m.up*100).toFixed(1)+"% / "+((1-m.up)*100).toFixed(1)+"%";
      row.append(name,values);list.append(row);
    }
+   if(f.baseline!==null){
+     const row=document.createElement("p"),name=document.createElement("strong"),values=document.createElement("span");
+     row.className="base";name.textContent="Жишиг · түүхэн давтамж";values.textContent=(f.baseline*100).toFixed(1)+"%";
+     row.append(name,values);list.append(row);
+     if(!f.beats){const w=document.createElement("p");w.className="warn";w.textContent="Шалгалтад загварууд жишгээс илүү таамаглаж чадаагүй. Арилжааны дохио биш.";list.append(w)}
+   }
  }
 
  /* ---------- Одоо: the Талбар dashboard's run, shown here ----------
@@ -99,7 +105,7 @@
    if(ui)setForm(snap?.running?snap.step:liveStep);
  }
 
- const CSS='*{box-sizing:border-box}section{background:#121c26;color:#eef5f1;border:1px solid #557260;border-radius:12px;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:14px;font:13px/1.5 system-ui;box-shadow:0 10px 28px #0007}header,footer,p{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}h2{font:bold 16px system-ui;margin:0}.date,small{color:#b0c2ce;font-size:11px}small{display:block;margin:8px 0 5px}p{padding:5px 0;border-bottom:1px solid #2b3841}p span{color:#aff0c9;font-variant-numeric:tabular-nums}footer{margin-top:9px}button{font:600 12px system-ui;background:#adf0c7;color:#17261b;border:0;border-radius:5px;padding:6px 10px;cursor:pointer}button.off{background:#35313b;color:#ffd0d5}button.quiet{background:#1b2831;color:#cfe9da;border:1px solid #40544b}'+
+ const CSS='*{box-sizing:border-box}section{background:#121c26;color:#eef5f1;border:1px solid #557260;border-radius:12px;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:14px;font:13px/1.5 system-ui;box-shadow:0 10px 28px #0007}header,footer,p{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}h2{font:bold 16px system-ui;margin:0}.date,small{color:#b0c2ce;font-size:11px}small{display:block;margin:8px 0 5px}p{padding:5px 0;border-bottom:1px solid #2b3841}p span{color:#aff0c9;font-variant-numeric:tabular-nums}p.base strong,p.base span{color:#f2c14e}p.warn{display:block;color:#e9d9a8;font-size:11px;border:0}footer{margin-top:9px}button{font:600 12px system-ui;background:#adf0c7;color:#17261b;border:0;border-radius:5px;padding:6px 10px;cursor:pointer}button.off{background:#35313b;color:#ffd0d5}button.quiet{background:#1b2831;color:#cfe9da;border:1px solid #40544b}'+
   '.live{margin-top:10px;padding-top:9px;border-top:1px solid #3a4c55}.lhead{display:flex;justify-content:space-between;align-items:center;gap:6px}.lhead b{font-size:13px}.state{font-size:10px;color:#b0c2ce;border:1px solid #3a4c55;border-radius:9px;padding:0 6px}.state:empty{display:none}.state[data-s=regular]{color:#aff0c9;border-color:#4f7a62}'+
   'label{display:block;font-size:11px;color:#b0c2ce;margin:5px 0 3px}.row{display:flex;gap:6px}label.f{flex:1;margin:0;font-size:10px}input{display:block;width:100%;margin-top:2px;font:13px system-ui;text-align:center;background:#1b2831;color:#fff;border:1px solid #40544b;border-radius:5px;padding:5px 4px;min-width:0}input:disabled{opacity:.55}form>button{width:100%;margin-top:6px}.lfrom{font-size:11px;color:#8fa2b0;margin-top:4px}.err{color:#ffb4bd;font-size:11px;min-height:0}.err:empty{display:none}'+
   '.lout{margin-top:8px}.lp{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.lq{font-size:12px;color:#d6e2e8}.lpv{font:700 20px system-ui;font-variant-numeric:tabular-nums}.lpv.up{color:#7ee2a8}.lpv.down{color:#ff9ea9}.track{height:5px;border-radius:3px;background:#5b3a42;overflow:hidden;margin:3px 0}.track i{display:block;height:100%;background:#7ee2a8}'+

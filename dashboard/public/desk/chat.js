@@ -33,7 +33,7 @@ function localAnswer(q,s){
  if(q.includes("загвар")||q.includes("таамаг")){
    if(r&&r.id!=="SPY")return `${ticker(r)}-д бэлтгэсэн загвар байхгүй. Гурван загвар SPY-ийн хаагдсан өдрийн өгөгдлийг ашигладаг.`;
    const f=s.forecast;if(!f)return "SPY-ийн баталгаажсан тооцоо одоогоор ирээгүй байна.";
-   return `${shortDate(f.asOf)}-ны SPY хаалтаар тооцсон өсөх магадлал:\n${f.models.map(m=>m.name+"  "+num(m.up*100,1)+"%").join("\n")}\n\nХугацаа нь дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл. Эдгээр хувь нь загварын үнэлгээ.`;
+   return `${shortDate(f.asOf)}-ны SPY хаалтаар тооцсон өсөх магадлал:\n${f.models.map(m=>m.name+"  "+num(m.up*100,1)+"%").join("\n")}\n\nХугацаа нь дараагийн нээлтээс таван арилжааны өдрийн дараах нээлт хүртэл. Эдгээр хувь нь загварын үнэлгээ.${Number.isFinite(f.baseline)?`\nЖишиг (түүхэн өсөлтийн давтамж): ${num(f.baseline*100,1)}%.${f.evaluation&&!f.evaluation.beats_baseline?" Шалгалтад загварууд энэ жишгээс илүү таамаглаж чадаагүй тул арилжааны дохио биш.":""}`:""}`;
  }
  if(r||q.includes("нээлт")||q.includes("эхлэх")){
    const a=r||selected;

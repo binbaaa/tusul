@@ -20,6 +20,12 @@ function paint(f,cached,from){
    v.textContent=(m.up*100).toFixed(1)+"% / "+((1-m.up)*100).toFixed(1)+"%";
    row.append(name,v);return row;
  }));
+ if(f.baseline!==null){
+   const row=document.createElement("div"),name=document.createElement("b"),v=document.createElement("span");
+   row.className="row base";name.textContent="Жишиг · түүхэн давтамж";v.textContent=(f.baseline*100).toFixed(1)+"%";
+   row.append(name,v);el("models").append(row);
+   if(!f.beats)el("models").append(Object.assign(document.createElement("p"),{className:"warn",textContent:"Шалгалтад загварууд жишгээс илүү таамаглаж чадаагүй. Арилжааны дохио биш."}));
+ }
  if(from==="tab")el("asof").textContent+=" · холбосон самбар";
 }
 async function show(minutes){
