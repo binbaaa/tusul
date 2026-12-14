@@ -3,7 +3,8 @@ const mean = values => values.reduce((s,v)=>s+v,0)/values.length;
 const logistic = value => 1/(1+Math.exp(-value));
 const logit = p => Math.log(p/(1-p));
 
-export function featureVector(bars) {
+// The 16 features of the last bar, as plain doubles (market/best.mjs needs them unrounded).
+export function rawFeatures(bars) {
   if(bars.length < 60) return null;
   const [,open,high,low,close,volume]=bars.at(-1);
   const closes=bars.map(b=>b[4]);
@@ -23,7 +24,10 @@ export function featureVector(bars) {
     stdReturn(5),volume/mean(volumes.slice(-5)),stdReturn(20),volume/mean(volumes.slice(-20)),
     ret(volume,volumes.at(-2))
   ];
-  return values.every(Number.isFinite) ? values.map(Math.fround) : null;
+  return values.every(Number.isFinite) ? values : null;
+}
+export function featureVector(bars) {
+  return rawFeatures(bars)?.map(Math.fround) ?? null;
 }
 function traverse(tree,values,boosted) {
   let node=tree[0];

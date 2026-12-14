@@ -92,7 +92,7 @@ function detailSessions(r){
 }
 function body(state){
  const r=state.rows.find(r=>r.id===state.selected)||state.rows[0], detail=state.page==="analysis";
- if(detail)return titlebar(state,true)+detailStats(r)+`<div class="middle detailed">${plotCard(r,state,true)}${modelPanel(r,state)}</div>`+(r.id==="SPY"?quickPanel():"")+detailSessions(r);
+ if(detail)return titlebar(state,true)+detailStats(r)+`<div class="middle detailed">${plotCard(r,state,true)}${modelPanel(r,state)}</div>`+(r.id==="SPY"?quickPanel(state.forecast?.best??null):"")+detailSessions(r);
  return titlebar(state,false)+`<div class="quotes">${["SPY","NVDA","BTC","USD"].map(id=>tile(state.rows.find(a=>a.id===id),state.selected)).join("")}</div>
  <div class="middle">${plotCard(r,state,false)}${fxPanel(state.rows)}</div>`+marketTable(state);
 }

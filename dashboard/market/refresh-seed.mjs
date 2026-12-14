@@ -1,4 +1,5 @@
 import {forecast} from "./inference.mjs";
+import {bestForecast} from "./best.mjs";
 import {collect} from "./feeds.mjs";
 import {assets} from "./universe.mjs";
 import {writeFile} from "node:fs/promises";
@@ -7,5 +8,5 @@ const missing=assets.filter(a=>!rows.some(r=>r.id===a.id));
 if(missing.length) throw Error("Missing series: "+missing.map(a=>a.id).join(", "));
 const ordered=assets.map(a=>({...rows.find(r=>r.id===a.id),archived:true}));
 await writeFile(new URL("../public/desk/snapshot.json",import.meta.url),JSON.stringify(ordered));
-await writeFile(new URL("../public/desk/forecast.json",import.meta.url),JSON.stringify(forecast(ordered.find(r=>r.id==="SPY"))));
+await writeFile(new URL("../public/desk/forecast.json",import.meta.url),JSON.stringify((()=>{const spy=ordered.find(r=>r.id==="SPY"),f=forecast(spy);if(f)f.best=bestForecast(spy);return f})()));
 console.log(ordered.map(r=>[r.id,r.bars.length,r.bars.at(-1)[0]].join(" ")).join("\n"));

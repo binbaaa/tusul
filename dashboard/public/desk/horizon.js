@@ -393,12 +393,26 @@ function stopAll(){
    if(r.kind==="live"&&r.pending){r.steps.pop();r.pending=null}
  }
 }
-function quickPanel(){
+// The 3 best models of the new evaluation (spyfit.py, market/best.mjs): a daily 5-trading-day forecast,
+// shown beside the step forecast so both can be read together. They did not beat the plain baseline in testing.
+function bestCard(b){
+ if(!b?.models?.length)return "";
+ const per=p=>(p*100).toFixed(1)+"%",base=Number.isFinite(b.baseline)?b.baseline:null;
+ const row=(name,sub,p,strong)=>`<div class="model-row${strong?" q-best-avg":""}"><div><strong>${esc(name)}</strong>${sub?`<small>${esc(sub)}</small>`:""}</div><b class="model-p ${p>=0.5?"":"negative"}">${per(p)}</b><div class="prob-track">${base===null?"":`<em style="left:${(base*100).toFixed(1)}%" title="Жишиг ${per(base)}"></em>`}<i style="width:${(p*100).toFixed(1)}%"></i></div></div>`;
+ const r=b.rolling;
+ return `<div class="q-best"><div class="q-best-head"><b>${icon("cpu",15)} Шилдэг 3 загварын таамаг · дараагийн 5 арилжааны өдөр</b><small>${String(b.asOf).replaceAll("-",".")}-ны хаалтаар · 10 загварын 162 тохиргооноос сонгосон</small></div>
+ ${b.models.map(m=>row(m.name,m.config+(Number.isFinite(m.auc)?` · сүүлийн 5 жилд AUC ${num(m.auc,1)}%`:""),m.up)).join("")}
+ ${row("Дундаж (3 загвар)","",b.ensemble,true)}
+ ${base===null?"":`<div class="q-best-base"><span><i></i>Жишиг · түүхэн өсөлтийн давтамж</span><b>${per(base)}</b></div>`}
+ <p class="q-best-note">Энэ нь дээрх алхмын биш, өдрийн хаалтаар сурсан дараагийн 5 арилжааны өдрийн чиглэл.${r?` ${r.first}–${r.last} оны шалгалтад жишгийг ${r.years} жилээс ${r.beat}-д л давсан тул арилжааны дохио гэж бүү ашигла.`:""}</p></div>`;
+}
+function quickPanel(best){
+ if(best!==undefined)q.best=best;
  const live=q.mode==="live";
  return `<section class="panel quick" id="quick" aria-label="Хугацааны таамаг"><div class="panel-cap"><h2>${icon("clock",18)}Хугацааны таамаг</h2><span class="unit-chip">SPY · ${span(live?q.liveStep:q.pastStep)}</span></div>
  <div class="q-head"><div><b>Хэдий хугацааг таамаглах вэ?</b><small>Машин сургалтын загвар SPY-ийн дараагийн алхам өсөх эсэхийг таамаглаад, бодит үнэтэй тулгана.</small></div>
  <span class="period q-mode" role="group" aria-label="Горим"><button data-q="mode-live" class="${live?"active":""}" aria-pressed="${live}">${icon("bolt",14)} Одоо</button><button data-q="mode-past" class="${!live?"active":""}" aria-pressed="${!live}">${icon("calendar",14)} Түүхэн хугацаа</button></span></div>
- <div class="q-body">${live?liveControls():pastControls()}<div id="q-out">${live?liveOut():pastOut()}</div></div></section>`;
+ <div class="q-body">${live?liveControls():pastControls()}<div id="q-out">${live?liveOut():pastOut()}</div>${live?bestCard(q.best):""}</div></section>`;
 }
 function paintAll(){const el=document.getElementById("quick");if(el){el.outerHTML=quickPanel();tickClock()}}
 function paintOut(){const out=document.getElementById("q-out");if(out)out.innerHTML=q.mode==="live"?liveOut():pastOut();tickClock()}
