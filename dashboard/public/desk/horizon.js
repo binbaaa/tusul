@@ -3,25 +3,24 @@
 //   the step ends, repeat until stopped. Locally the price is Yahoo's current one (/api/quick/price); on GitHub Pages
 //   it is TradingView's, 15 minutes late, unless the Талбар extension is installed and hands over Yahoo's live price.
 //   The run is also published to the extension, which shows it on the SPY chart and can start or stop it.
-// Түүхэн хугацаа: the same loop started at a year/month/day/hour/minute typed by hand, played over past prices,
-//   with the step typed as hours, minutes and seconds the same way (1 minute – 24 hours).
+// Түүхэн хугацаа: at a year/month/day/hour/minute typed by hand, one forecast for a span typed as hours, minutes
+//   and seconds (1 minute – 24 hours), checked against the real prices at the start and the end of that span.
 import {icon,esc,num} from "./view.js";
 import {api,STATIC} from "./site.js";
 import {delayedSpy,SPY_DELAY} from "./live.js";
-import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,playStep,summarize} from "./quick-model.js";
+import {LOOK,featuresAt,prob,learn,fit,stepSigma,samples,seriesFor,summarize} from "./quick-model.js";
 
 const LIVE_MIN=5, LIVE_MAX=86400, PAST_MIN=60, PAST_MAX=86400;
-const SPEEDS=[[1000,"1 алхам / сек"],[200,"5 алхам / сек"],[50,"20 алхам / сек"],[0,"Бүгдийг шууд"]];
 // How far back the bars behind a step go (see trainPlan).
 const AVAIL={"1m":"сүүлийн 30 хоног","5m":"сүүлийн 60 хоног","1h":"сүүлийн 2 жил","1d":"1993 оноос хойш"};
 const MARKET={pre:"Арилжааны өмнөх цаг",regular:"Үндсэн арилжаа",post:"Арилжааны дараах цаг",closed:"Зах зээл хаалттай"};
 const UB=8*3600; // Mongolia keeps UTC+8 all year.
-const TABLE_ROWS=150, CHART_STEPS=300, INSTANT_MAX=60000;
+const TABLE_ROWS=150, CHART_STEPS=300;
 
 const ago=new Date(Date.now()+UB*1000-7*86400000);
 const q={
  mode:"live",liveStep:5,liveHMS:{h:0,m:0,s:5},pastStep:300,pastHMS:{h:0,m:5,s:0},
- past:{y:ago.getUTCFullYear(),mo:ago.getUTCMonth()+1,d:ago.getUTCDate(),h:22,mi:30,speed:200},
+ past:{y:ago.getUTCFullYear(),mo:ago.getUTCMonth()+1,d:ago.getUTCDate(),h:22,mi:30},
  runs:{live:null,past:null}
 };
 const bars={};
@@ -71,6 +70,11 @@ const weekday=(ms,zone)=>{const p=parts(ms,zone);return WEEK[new Date(Date.UTC(+
 // Hover details for the point at fraction f (0–1) across the forecast plot.
 function plotTip(f){
  if(!plotted)return null;
+ if(plotted.path){
+   const {path,start,step}=plotted,i=Math.max(0,Math.min(path.length-1,Math.round(f*(path.length-1)))),[t,v]=path[i];
+   const head=step>=86400?`${stamp(t,{zone:"America/New_York"})} NY`:`${stamp(t)} · ${weekday(t,"Asia/Ulaanbaatar")} (УБ)`;
+   return `<b class="tip-date">${head}</b><div class="tip-grid"><span>Үнэ</span><b>${money(v)}</b><span>Эхлэлээс</span><b class="${tone(change(start,v))}">${signed(change(start,v))}</b></div>`;
+ }
  const {recent,points,step}=plotted,n=points.length-1,i=Math.max(0,Math.min(n,Math.round(f*n)));
  const t=points[i][0],s=recent[i];
  const when=step>=86400?`${stamp(t,{zone:"America/New_York",time:false})} · ${weekday(t,"America/New_York")} (NY арилжааны өдөр)`:
@@ -314,31 +318,75 @@ function typedTime(){
  if(!ok(mi,0,59))return {error:"Минут 0–59 хооронд байна."};
  return {sec:Date.UTC(y,mo-1,d,h,mi)/1000-UB};
 }
+// One forecast per run: at the typed moment the model, trained only on what was known by then, says whether SPY
+// will be higher one typed span later. Then the real prices at the start and the end of that span are shown,
+// with the price path in between, and the forecast is checked.
 function pastControls(){
- const P=q.past,r=q.runs.past,t=typedTime();
- const field=(id,label,value,min,max,w)=>`<label class="q-num" style="--w:${w}">${label}<input type="number" id="q-${id}" value="${value}" min="${min}" max="${max}" inputmode="numeric" ${r?.running?"disabled":""}></label>`;
+ const P=q.past,r=q.runs.past,t=typedTime(),busy=!!r?.loading;
+ const field=(id,label,value,min,max,w)=>`<label class="q-num" style="--w:${w}">${label}<input type="number" id="q-${id}" value="${value}" min="${min}" max="${max}" inputmode="numeric" ${busy?"disabled":""}></label>`;
  const ny=t.sec?`Нью-Йоркийн цагаар ${stamp(t.sec*1000,{zone:"America/New_York"})}`:`<span class="negative">${esc(t.error)}</span>`;
- return `<div class="q-controls">${spanFields("p",q.pastHMS,pastTyped(),r?.running)}
+ return `<div class="q-controls">${spanFields("p",q.pastHMS,pastTyped(),busy)}
  <div class="q-when"><span class="q-when-label">Эхлэх мөч (УБ цагаар)</span><div class="q-fields">
  ${field("y","Он",P.y,1993,new Date().getUTCFullYear(),"6.2em")}${field("mo","Сар",P.mo,1,12,"4.2em")}${field("d","Өдөр",P.d,1,31,"4.2em")}${field("h","Цаг",P.h,0,23,"4.2em")}${field("mi","Минут",P.mi,0,59,"4.2em")}</div>
  <small id="q-ny">${ny}</small></div>
- <label>Тоглуулах хурд<select id="q-speed">${SPEEDS.map(([v,n])=>`<option value="${v}" ${P.speed===v?"selected":""}>${n}</option>`).join("")}</select></label>
- ${r?.running?`<button class="button q-stop" data-q="stop">${icon("pause",16)} Зогсоох</button>`:`${r&&!r.done?`<button class="button" data-q="past-resume">${icon("bolt",16)} Үргэлжлүүлэх</button>`:""}<button class="primary q-go" data-q="past-start">${icon("bolt",16)} ${r?"Дахин эхлүүлэх":"Эхлүүлэх"}</button>`}</div>
+ <button class="primary q-go" data-q="past-start" ${busy?"disabled":""}>${icon("bolt",16)} ${r?"Дахин таамаглах":"Таамаглах"}</button></div>
  <p class="field-note" id="q-pnote">${pastNote()}</p>`;
 }
 function pastNote(){
  const s=q.pastStep,{res}=trainPlan(s);
- return `Тухайн мөчөөс эхлэн ${span(s)} тутамд дараагийн ${spanAs(s,"dat")} өсөх магадлалыг тооцож, бодит үнэтэй тулгана. Жишээ нь 0·3·0 гэж бичвэл сонгосон өдрийн тэр цагаас эхлэн 3 минутын дараах, 2·0·0 бол 2 цагийн дараах чиглэлийг таамаглана. Загвар зөвхөн тэр мөчөөс <b>өмнөх</b> өгөгдлөөр сурна. «${stepName(s)}» алхамд өгөгдөл ${AVAIL[res]} бий${res==="1h"&&s>3600?" (арилжааны цагаар тоолно, шөнийг алгасна)":""}. Хуучин он сонгох бол 24·0·0 (1 өдөр) эсвэл бүхэл цагийн алхам ашиглана.`;
+ return `Сонгосон мөчид загвар зөвхөн түүнээс <b>өмнөх</b> өгөгдлөөр сурч, ${spanAs(s,"gen")} дараа SPY өсөх эсэхийг таамаглана. Дараа нь тэр хугацааны эхлэл ба төгсгөлийн бодит ханшийг харуулж, таамаг биелсэн эсэхийг шалгана. Жишээ нь 2·0·0 бол сонгосон мөчөөс 2 цагийн дараах, 0·30·0 бол 30 минутын дараах ханшийг таамаглана. «${stepName(s)}» алхамд өгөгдөл ${AVAIL[res]} бий${res==="1h"&&s>3600?" (арилжааны цагаар тоолно, шөнийг алгасна)":""}. Хуучин он сонгох бол 24·0·0 (1 өдөр) эсвэл бүхэл цагийн алхам ашиглана.`;
 }
+// Price path inside the span, on the finest bars that reach back that far. Bars are [start, close].
+const PATH=[["1m",60,29],["5m",300,59],["1h",3600,700],["1d",23400,Infinity]];
+async function pathFor(start,end){
+ const days=(Date.now()-start)/86400000;
+ for(const [res,close,reach] of PATH){
+   if(days>reach)continue;
+   try{
+     const inside=(await loadBars(res)).map(([t,c])=>[(t+close)*1000,c]).filter(([t])=>t>start&&t<end);
+     return [[start,null],...inside,[end,null]];
+   }catch{return null}
+ }
+ return null;
+}
+const when=(ms,step)=>stepTime(ms,step)+(step>=86400?" (NY)":" УБ");
 function pastOut(){
  const r=q.runs.past;
- if(!r)return `<div class="q-empty">${icon("calendar",28)}<p>Он, сар, өдөр, цаг, минутаа бичээд <b>Эхлүүлэх</b> дарна.</p></div>`;
+ if(!r)return `<div class="q-empty">${icon("calendar",28)}<p>Хэдий хугацааг таамаглахаа, эхлэх мөчөө бичээд <b>Таамаглах</b> дарна.</p></div>`;
  if(r.error)return `<p class="q-warn q-error">${icon("info",14)} ${esc(r.error)}</p>`;
  if(r.loading)return `<div class="q-empty">${icon("refresh",26)}<p>Түүхэн ханш уншиж, загвар сургаж байна…</p></div>`;
- const last=r.steps.at(-1);
- const status=`<div class="q-status"><span class="q-range">${icon("calendar",14)} Эхэлсэн ${stepTime(r.steps[0]?.t??r.T*1000,r.step)}${r.step>=86400?"":" УБ"}${last?` · одоо ${stepTime(last.end,r.step)}`:""}</span><span class="q-state ${r.running?"regular":r.done?"closed":"pre"}"><i></i>${r.running?"Тоглуулж байна":r.done?"Өгөгдлийн төгсгөл":"Зогсоосон"}</span></div>`;
- const hero=last?heroFor(last.p,`${stepTime(last.t,r.step)}-д: дараагийн ${spanAs(r.step,"dat")} өсөх магадлал`,`Бодит: ${last.y===null?"＝ хэвээр":last.y?"▲ өссөн":"▼ буурсан"} (${money(last.price)} → ${money(last.next)}) · ${last.hit===true?'<b class="q-ok">✓ Зөв</b>':last.hit===false?'<b class="q-bad">✗ Буруу</b>':"тооцохгүй"}`):`<div class="q-hero"><span>Бэлдэж байна…</span></div>`;
- return results(r,hero,status);
+ const {start,end,p,y,hit,step}=r,c=change(start.price,end.price),move=end.price-start.price,up=p>=0.5;
+ const call=up?'<span class="positive">▲ Өснө</span>':'<span class="negative">▼ Буурна / хэвээр</span>';
+ const real=y===null?'<span class="neutral">＝ Хэвээр</span>':y?'<span class="positive">▲ Өссөн</span>':'<span class="negative">▼ Буурсан</span>';
+ const done=y===null?'<span class="neutral">Дүгнэхгүй</span>':hit?'<span class="q-ok">✓ Биелсэн</span>':'<span class="q-bad">✗ Биелээгүй</span>';
+ const status=`<div class="q-status"><span class="q-range">${icon("calendar",14)} ${when(start.t,step)} → ${when(end.t,step)}</span></div>`;
+ const hero=heroFor(p,`${when(start.t,step)}-д: дараагийн ${spanAs(step,"dat")} SPY өсөх магадлал`,`AI таамаг: ${up?"▲ өснө":"▼ буурна / хэвээр"} · Бодит: ${y===null?"＝ хэвээр":y?"▲ өссөн":"▼ буурсан"} · ${y===null?"дүгнэхгүй":hit?'<b class="q-ok">✓ Биелсэн</b>':'<b class="q-bad">✗ Биелээгүй</b>'}`);
+ const say=y===null?`${spanAs(step,"gen")} дараа үнэ өөрчлөгдөөгүй тул таамгийг дүгнэх боломжгүй.`:
+   `AI «${up?"өснө":"буурна"}» гэж ${pct(up?p:1-p)} магадлалтай таамагласан. Бодит байдалд SPY ${money(start.price)}-аас ${money(end.price)} болж ${y?"өссөн":"буурсан"} тул таамаг ${hit?"биелсэн":"биелээгүй"}.`;
+ return `${status}${r.note?`<p class="q-warn">${icon("info",14)} ${esc(r.note)}</p>`:""}
+ <div class="q-live">${hero}</div>
+ ${tiles([
+  ["Эхлэлийн ханш",money(start.price),when(start.t,step)],
+  ["Төгсгөлийн ханш",money(end.price),when(end.t,step)],
+  ["Өөрчлөлт",`<span class="${tone(c)}">${signed(c)}</span>`,`${move>=0?"+":"−"}${money(Math.abs(move))} · ${y===null?"хэвээр":y?"өссөн":"буурсан"}`],
+  ["AI таамаг",call,`өсөх магадлал ${pct(p)}`],
+  ["Таамаг биелсэн үү",done,y===null?"үнэ өөрчлөгдөөгүй":`${up?"өснө":"буурна"} гэсэн, ${y?"өссөн":"буурсан"}`,"q-ai"],
+  ["Сургалтын өгөгдөл",num(r.trained,0),"эхлэхээс өмнөх алхам"]
+ ])}
+ <p class="q-verdict">${icon("cpu",16)} ${say} Нэг таамаг азаар ч зөв, буруу гарч болно: тестэд богино хугацааны таамаг дунджаар 50% орчим зөв байсан.</p>
+ ${pathPlot(r)}`;
+}
+function pathPlot(r){
+ const pts=(r.path||[[r.start.t,null],[r.end.t,null]]).map(([t,c],i,a)=>[t,i===0?r.start.price:i===a.length-1?r.end.price:c]);
+ plotted={path:pts,step:r.step,start:r.start.price};
+ const ps=pts.map(p=>p[1]);
+ let lo=Math.min(...ps),hi=Math.max(...ps);if(hi===lo){hi+=0.05;lo-=0.05}
+ const n=pts.length-1,X=i=>(i/n*1000).toFixed(2),Y=v=>(172-(v-lo)/(hi-lo)*164).toFixed(2);
+ const line=pts.map((p,i)=>(i?"L":"M")+X(i)+" "+Y(p[1])).join(" ");
+ const base=Y(r.start.price);
+ return `<div class="q-chart"><div class="q-y"><span>${money(hi)}</span><span>${money(lo)}</span></div><div class="q-plot"><i class="q-cursor" hidden></i>
+ <svg class="q-line ${r.end.price>=r.start.price?"rise":"fall"}" viewBox="0 0 1000 180" preserveAspectRatio="none" aria-hidden="true"><path d="M0 ${base} L1000 ${base}" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" opacity=".45" vector-effect="non-scaling-stroke"/><path d="${line} L1000 180 L0 180 Z" fill="currentColor" opacity=".08"/><path d="${line}" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>
+ <div class="q-x"><span>Эхлэл ${money(r.start.price)} · ${when(r.start.t,r.step)}</span><span class="q-legend">${pts.length>2?`${num(pts.length-2,0)} завсрын ханш · `:""}тасархай шугам = эхлэлийн ханш</span><span>Төгсгөл ${money(r.end.price)} · ${when(r.end.t,r.step)}</span></div></div></div>`;
 }
 async function pastStart(){
  const typed=pastTyped();
@@ -346,51 +394,30 @@ async function pastStart(){
  stopAll();
  setPastStep(typed.step);
  const t=typedTime(),step=q.pastStep,token=Symbol();
- const r=q.runs.past={kind:"past",step,token,steps:[],running:false,loading:true,trained:0,note:"",T:t.sec};
- if(t.error){r.error=t.error;r.loading=false;paintAll();return}
- if(t.sec>Date.now()/1000){r.error="Ирээдүйн цаг сонгосон байна. Өнгөрсөн мөч оруулна уу.";r.loading=false;paintAll();return}
+ const r=q.runs.past={kind:"past",step,token,loading:true,trained:0,note:"",T:t.sec};
+ const fail=msg=>{r.error=msg;r.loading=false;paintAll()};
+ if(t.error)return fail(t.error);
+ if(t.sec>Date.now()/1000)return fail("Ирээдүйн цаг сонгосон байна. Өнгөрсөн мөч оруулна уу.");
  paintAll();
  let segs;
  const {base,res}=trainPlan(step);
- try{segs=trainSeries(await loadBars(res),base,res)}catch(e){r.error=e.message||"Түүхэн ханш авч чадсангүй.";r.loading=false;paintAll();return}
+ try{segs=trainSeries(await loadBars(res),base,res)}catch(e){return fail(e.message||"Түүхэн ханш авч чадсангүй.")}
  if(r.token!==token)return;
  const first=segs[0]?.t[0];
- if(!first||t.sec<first-step){
-   r.error=`«${stepName(step)}» алхамд түүхэн ханш ${first?stamp(first*1000):"—"}-аас хойш л бий (${AVAIL[res]}). Илүү хуучин мөчид ${res!=="1h"&&res!=="1d"?"бүхэл цагийн (2 жил) эсвэл ":""}24 цагийн (1993 оноос) алхам сонгоно уу.`;
-   r.loading=false;paintAll();return;
- }
- let cursor=null;
- for(let s=0;s<segs.length&&!cursor;s++)for(let i=1;i+1<segs[s].x.length;i++)if(segs[s].t[i]>=t.sec){cursor={s,i};break}
- if(!cursor){r.error="Энэ мөчөөс хойш дууссан алхам алга. Арай эртний мөч сонгоно уу.";r.loading=false;paintAll();return}
- const train=samples(segs,t.sec);
- Object.assign(r,{segs,cursor,w:fit(train),trained:train.length,loading:false});
- const startAt=segs[cursor.s].t[cursor.i];
- if(startAt-t.sec>step*1.5)r.note=`Оруулсан мөчид арилжаа явагдаагүй тул дараагийн арилжааны мөч ${stepTime(startAt*1000,step)}${step>=86400?"":" УБ"}-аас эхэллээ.`;
- if(train.length<200)r.note=(r.note?r.note+" ":"")+`Энэ мөчөөс өмнөх өгөгдөл цөөн (${train.length} алхам) тул загвар эхэндээ сул байна.`;
- pastPlay(r,token);
-}
-function pastAdvance(r){
- const s=r.segs[r.cursor.s];
- r.steps.push(playStep(r.w,s,r.cursor.i));
- r.cursor.i++;
- if(r.cursor.i+1>=s.x.length){r.cursor.s++;r.cursor.i=1}
- if(r.cursor.s>=r.segs.length){r.done=true;r.running=false}
-}
-function pastPlay(r,token){
- r.running=true;r.token=token;paintAll();
- const tick=()=>{
-   if(r.token!==token||!r.running)return;
-   if(q.past.speed===0){
-     for(let n=0;n<INSTANT_MAX&&!r.done;n++)pastAdvance(r);
-     if(!r.done)r.note=`Нэг дор ${num(INSTANT_MAX,0)} алхам тооцлоо. Үргэлжлүүлэх бол дахин дарна уу.`;
-     r.running=false;paintAll();return;
-   }
-   pastAdvance(r);
-   if(r.done){paintAll();return}
-   paintOut();
-   timer=setTimeout(tick,q.past.speed);
- };
- tick();
+ if(!first||t.sec<first-step)return fail(`«${stepName(step)}» алхамд түүхэн ханш ${first?stamp(first*1000):"—"}-аас хойш л бий (${AVAIL[res]}). Илүү хуучин мөчид ${res!=="1h"&&res!=="1d"?"бүхэл цагийн (2 жил) эсвэл ":""}24 цагийн (1993 оноос) алхам сонгоно уу.`);
+ // The first moment at or after the typed one whose span has already ended.
+ let at=null;
+ for(let s=0;s<segs.length&&!at;s++)for(let i=1;i+1<segs[s].x.length;i++)if(segs[s].t[i]>=t.sec){at={s,i};break}
+ if(!at)return fail(`Энэ мөчөөс хойш ${spanAs(step,"gen")} хугацаа хараахан дуусаагүй байна. Арай эртний мөч сонгоно уу.`);
+ const sg=segs[at.s],i=at.i,train=samples(segs,sg.t[i]),w=fit(train),p=prob(w,featuresAt(sg.x,i));
+ const start={t:sg.t[i]*1000,price:sg.x[i]},end={t:sg.t[i+1]*1000,price:sg.x[i+1]};
+ const move=end.price-start.price,y=move>0?1:move<0?0:null;
+ if(sg.t[i]-t.sec>step*1.5)r.note=`Оруулсан мөчид арилжаа явагдаагүй тул дараагийн арилжааны мөч ${when(start.t,step)}-аас эхэллээ.`;
+ if(train.length<200)r.note=(r.note?r.note+" ":"")+`Энэ мөчөөс өмнөх өгөгдөл цөөн (${train.length} алхам) тул загвар сул байна.`;
+ const path=await pathFor(start.t,end.t);
+ if(r.token!==token)return;
+ Object.assign(r,{loading:false,trained:train.length,p,start,end,y,hit:y===null?null:(p>=0.5)===(y===1),path});
+ paintAll();
 }
 
 function setPastStep(s){q.pastStep=s;const [h,m,sec]=hms(s);q.pastHMS={h,m,s:sec}}
@@ -433,7 +460,6 @@ function quickClick(el){
  if(a==="mode-past"&&q.mode!=="past"){const was=q.runs.live?.running;stopAll();q.mode="past";paintAll();if(was)publish()}
  if(a==="live-start")liveStart();
  if(a==="past-start")pastStart();
- if(a==="past-resume"){const r=q.runs.past;if(r&&!r.done&&r.segs)pastPlay(r,Symbol())}
  if(a==="stop"){stopAll();paintAll();publish()}
 }
 function quickChange(t){
@@ -450,7 +476,6 @@ function quickChange(t){
      const note=document.getElementById(live?"q-lnote":"q-pnote");if(note)note.innerHTML=live?liveNote():pastNote();
    }
  }
- if(t.id==="q-speed")P.speed=Number(t.value);
  if(map[t.id]){
    P[map[t.id]]=t.value===""?NaN:Number(t.value);
    const r=typedTime(),ny=document.getElementById("q-ny");
